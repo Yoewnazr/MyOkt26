@@ -1,36 +1,89 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MyOkt26
+
+A production-oriented, secure, multi-tenant team productivity & management PWA built with **Next.js (App Router)** and **Supabase**.
+
+## Tech Stack
+
+- **Framework:** Next.js 16 (App Router, TypeScript strict, Turbopack)
+- **Styling:** Tailwind CSS v4 (OKLCH design tokens, no `tailwind.config`)
+- **Backend/Auth:** Supabase (`@supabase/supabase-js`, `@supabase/ssr`)
+- **UI:** shadcn/ui primitives (Radix), `lucide-react` icons, `clsx` + `tailwind-merge` + `class-variance-authority`
+
+## Project Structure
+
+```
+src/
+  app/
+    (auth)/          # Public routes: /login, /register
+      login/
+      register/
+    (app)/           # Protected routes (route group → root-level URLs)
+      dashboard/     # /dashboard
+      projects/      # /projects
+      analytics/     # /analytics
+      calendar/      # /calendar
+      team/          # /team
+      academic/      # /academic
+      finance/       # /finance
+      notifications/ # /notifications
+      activity/      # /activity
+      layout.tsx     # App shell (sidebar + header)
+    layout.tsx       # Root layout (fonts, theme)
+    page.tsx         # Redirects / → /dashboard
+    globals.css      # Design system tokens
+  components/
+    app-shell/       # Sidebar, header, app shell
+    ui/              # shadcn/ui primitives
+    module-placeholder.tsx
+  lib/
+    navigation.ts    # Nav section definitions
+    supabase/        # client.ts, server.ts, middleware.ts
+    utils.ts         # cn() helper
+  proxy.ts           # Session-refresh route guard (Next.js 16 "proxy" convention)
+```
+
+> **Note:** Next.js 16 renamed the `middleware` convention to `proxy`. This project uses `src/proxy.ts` (function `proxy`) instead of the deprecated `middleware.ts`.
 
 ## Getting Started
 
-First, run the development server:
+1. **Install dependencies**
+   ```bash
+   npm install
+   ```
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+2. **Configure environment variables**
+   ```bash
+   cp .env.example .env.local
+   ```
+   Fill in `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` from your Supabase project dashboard (Project Settings → API).
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+3. **Run the dev server**
+   ```bash
+   npm run dev
+   ```
+   Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Auth Flow
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Unauthenticated users are redirected to `/login` (with a `?next=` return path).
+- `/login` and `/register` are public; all other routes require a session.
+- Session refresh is handled in `src/proxy.ts` (Supabase SSR `updateSession`).
 
-## Learn More
+## Scripts
 
-To learn more about Next.js, take a look at the following resources:
+| Command               | Description                              |
+| --------------------- | ---------------------------------------- |
+| `npm run dev`         | Start dev server (Turbopack)             |
+| `npm run build`       | Production build                         |
+| `npm run lint`        | ESLint                                   |
+| `npx tsc --noEmit`    | TypeScript type check                    |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Phase 1 (Complete)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Foundation: scaffold, design system, Supabase clients, app shell, and route structure. See commit history for details.
 
-## Deploy on Vercel
+## Roadmap
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- **Phase 2:** Authentication wiring (Supabase sign-up/sign-in/sign-out, profile creation, protected-route verification)
+- **Phase 3+:** Data model, multi-tenancy RLS policies, feature modules, PWA offline support
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
