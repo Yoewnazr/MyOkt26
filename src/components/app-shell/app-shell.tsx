@@ -11,7 +11,14 @@ import { Sidebar } from "@/components/app-shell/sidebar";
  * Responsive: on mobile the sidebar is hidden and navigation collapses to a
  * drawer (implemented incrementally); content is full-width.
  */
-export function AppShell({ children }: { children: React.ReactNode }) {
+interface AppShellProps {
+  children: React.ReactNode;
+  displayName: string;
+  avatarUrl: string | null;
+  email: string | null;
+}
+
+export function AppShell({ children, displayName, avatarUrl, email }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
 
   return (
@@ -24,7 +31,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           />
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
-          <AppHeader />
+          <AppHeader displayName={displayName} avatarUrl={avatarUrl} email={email} />
           <main className="flex-1 overflow-y-auto">{children}</main>
         </div>
       </div>

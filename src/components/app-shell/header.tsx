@@ -1,6 +1,7 @@
 "use client";
 
 import { Bell, ChevronsUpDown, LogOut, Settings } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -12,14 +13,36 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { createClient } from "@/lib/supabase/client";
+
+interface AppHeaderProps {
+  displayName: string;
+  avatarUrl: string | null;
+  email: string | null;
+}
+
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}
 
 /**
  * Top header for the authenticated app shell.
- *
- * The workspace switcher and user session are wired to Supabase in Phase 2/3;
- * for Phase 1 they render structural placeholders with sensible defaults.
  */
-export function AppHeader() {
+export function AppHeader({ displayName, avatarUrl, email }: AppHeaderProps) {
+  const router = useRouter();
+
+  async function handleSignOut() {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.push("/login");
+    router.refresh();
+  }
+
   return (
     <header className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4 lg:px-6">
       {/* Workspace switcher (Phase 3) */}
@@ -57,19 +80,37 @@ export function AppHeader() {
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="sm" className="gap-2 pl-1.5 pr-2">
               <Avatar className="size-6">
-                <AvatarImage src="" alt="User avatar" />
-                <AvatarFallback className="text-xs">U</AvatarFallback>
+                <AvatarImage
+                  src={avatarUrl ?? ""}
+                  alt={displayName}
+                />
+                <AvatarFallback className="text-xs">
+                  {initials(displayName) || "U"}
+                </AvatarFallback>
               </Avatar>
-              <span className="hidden text-sm sm:inline">User</span>
+              <span className="hidden text-sm sm:inline">{displayName}</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuLabel>My Account</DropdownMenuLabel>
+            <DropdownMenuLabel>
+              <span className="block truncate text-sm font-medium">
+                {displayName}
+              </span>
+              {email ? (
+                <span className="block truncate text-xs font-normal text-muted-foreground">
+                  {email}
+                </span>
+              ) : null}
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
             <DropdownMenuItem>
               <Settings className="size-4" /> Settings
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-destructive focus:text-destructive">
+            <DropdownMenuItem
+              className="text-destructive focus:text-destructive"
+              onSelect={handleSignOut}
+            >
               <LogOut className="size-4" /> Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>
