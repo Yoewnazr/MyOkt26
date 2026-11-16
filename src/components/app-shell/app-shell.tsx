@@ -1,0 +1,33 @@
+"use client";
+
+import { useState } from "react";
+
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { AppHeader } from "@/components/app-shell/header";
+import { Sidebar } from "@/components/app-shell/sidebar";
+
+/**
+ * Authenticated application shell: collapsible sidebar + top header + content.
+ * Responsive: on mobile the sidebar is hidden and navigation collapses to a
+ * drawer (implemented incrementally); content is full-width.
+ */
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const [collapsed, setCollapsed] = useState(false);
+
+  return (
+    <TooltipProvider delayDuration={200}>
+      <div className="flex h-dvh overflow-hidden">
+        <div className="hidden md:block">
+          <Sidebar
+            collapsed={collapsed}
+            onToggle={() => setCollapsed((c) => !c)}
+          />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <AppHeader />
+          <main className="flex-1 overflow-y-auto">{children}</main>
+        </div>
+      </div>
+    </TooltipProvider>
+  );
+}
