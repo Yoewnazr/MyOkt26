@@ -1,8 +1,15 @@
 import { createClient } from "@/lib/supabase/server";
 import type {
+  AcademicAssessment,
+  AcademicCourse,
+  AcademicCourseWithAssessments,
+  AcademicsData,
   ActivityLogWithActor,
   DashboardData,
+  FinanceData,
+  FinanceTransaction,
   MemberRole,
+  PersonalSnapshot,
   Profile,
   ProjectWithProgress,
   Task,
@@ -13,6 +20,11 @@ import type {
   WorkspaceInviteWithWorkspace,
   WorkspaceMemberWithProfile,
 } from "@/lib/types";
+import {
+  averageCoursePercentage,
+  computeCourseProgress,
+} from "@/lib/academic-meta";
+import { monthKey } from "@/lib/finance-meta";
 
 /** Cookie key that remembers the user's selected workspace (multiple workspaces). */
 export const ACTIVE_WORKSPACE_COOKIE = "myokt26-active-workspace";
@@ -573,4 +585,143 @@ export async function getDashboardData(
     recentActivity: await getRecentActivity(workspaceId),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Academics (personal tracker)
+// ---------------------------------------------------------------------------
+
+/**
+ * All courses for the current user, each enriched with its assessments and a
+ * weighted progress percentage. RLS isolates these rows to the signed-in user.
+ */
+export async function getAcademicsData(userId: string): Promise<AcademicsData> {
+  const supabase = await createClient();
+
+  const { data: courses, error } = await supabase
+    .from("academic_courses")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: true });
+
+  if (error || !courses?.length) {
+    return {
+      totalCreditHours: 0,
+      activeSubjects: 0,
+      averagePercentage: 0,
+      courses: [],
+    };
+  }
+
+  const { data: assessments } = await supabase
+    .from("academic_assessments")
+    .select("*")
+    .eq("user_id", userId)
+    .order("assessed_at", { ascending: true, nullsFirst: true });
+
+  const byCourse = new Map<string, AcademicAssessment[]>();
+  for (const a of assessments ?? []) {
+    const list = byCourse.get(a.course_id) ?? [];
+    list.push(a as AcademicAssessment);
+    byCourse.set(a.course_id, list);
+  }
+
+  const enriched: AcademicCourseWithAssessments[] = (courses as AcademicCourse[]).map(
+    (course) => {
+      const list = byCourse.get(course.id) ?? [];
+      return {
+        ...course,
+        assessments: list,
+        progress: computeCourseProgress(list),
+      };
+    }
+  );
+
+  const activeSubjects = enriched.filter(
+    (c) => c.status === "ongoing"
+  ).length;
+  const totalCreditHours = enriched.reduce(
+    (sum, c) => sum + (c.credit_hours || 0),
+    0
+  );
+
+  return {
+    totalCreditHours,
+    activeSubjects,
+    averagePercentage: averageCoursePercentage(enriched),
+    courses: enriched,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Finance (private tracker)
+// ---------------------------------------------------------------------------
+
+/**
+ * All finance transactions for the current user (RLS-isolated), plus the set
+ * of distinct month keys (newest first) to power the month filter.
+ */
+export async function getFinanceData(userId: string): Promise<FinanceData> {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("finance_transactions")
+    .select("*")
+    .eq("user_id", userId)
+    .order("transaction_date", { ascending: false });
+
+  if (error) return { transactions: [], months: [], currentMonthKey: monthKey(new Date()) };
+
+  const transactions = (data ?? []) as FinanceTransaction[];
+
+  const monthSet = new Set<string>();
+  for (const t of transactions) {
+    if (t.transaction_date) monthSet.add(t.transaction_date.slice(0, 7));
+  }
+  const months = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
+
+  return {
+    transactions,
+    months,
+    currentMonthKey: monthKey(new Date()),
+  };
+}
+
+/**
+ * Compact private snapshot for the dashboard: current-month net balance and
+ * the number of ongoing courses. Personal-only — never shared with the team.
+ */
+export async function getPersonalSnapshot(
+  userId: string
+): Promise<PersonalSnapshot> {
+  const supabase = await createClient();
+  const now = new Date();
+  const startOfMonth = `${now.getFullYear()}-${String(
+    now.getMonth() + 1
+  ).padStart(2, "0")}-01`;
+
+  const [transactionsRes, coursesRes] = await Promise.all([
+    supabase
+      .from("finance_transactions")
+      .select("type, amount")
+      .eq("user_id", userId)
+      .gte("transaction_date", startOfMonth),
+    supabase
+      .from("academic_courses")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("status", "ongoing"),
+  ]);
+
+  let monthBalance = 0;
+  for (const t of transactionsRes.data ?? []) {
+    const amount = Number(t.amount) || 0;
+    monthBalance += t.type === "income" ? amount : -amount;
+  }
+
+  return {
+    monthBalance,
+    activeCourses: (coursesRes.data ?? []).length,
+  };
+}
+
 

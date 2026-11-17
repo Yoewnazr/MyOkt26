@@ -142,3 +142,88 @@ export interface DashboardData {
   upcomingTasks: Task[];
   recentActivity: ActivityLogWithActor[];
 }
+
+// ---------------------------------------------------------------------------
+// Academics (personal, isolated per user via RLS)
+// ---------------------------------------------------------------------------
+
+export type CourseStatus = "ongoing" | "completed" | "dropped";
+
+export type AssessmentCategory =
+  | "assignment"
+  | "quiz"
+  | "osce"
+  | "clinical"
+  | "midterm"
+  | "final";
+
+export interface AcademicCourse {
+  id: string;
+  user_id: string;
+  code: string;
+  name: string;
+  credit_hours: number;
+  semester: string;
+  lecturer: string | null;
+  target_grade: string | null;
+  status: CourseStatus;
+  created_at: string;
+}
+
+export interface AcademicAssessment {
+  id: string;
+  course_id: string;
+  user_id: string;
+  title: string;
+  category: AssessmentCategory;
+  score: number;
+  max_score: number;
+  weightage: number;
+  assessed_at: string | null;
+  created_at: string;
+}
+
+export interface AcademicCourseWithAssessments extends AcademicCourse {
+  assessments: AcademicAssessment[];
+  /** Weighted assessment percentage (0–100); falls back to simple average. */
+  progress: number;
+}
+
+export interface AcademicsData {
+  totalCreditHours: number;
+  activeSubjects: number;
+  averagePercentage: number;
+  courses: AcademicCourseWithAssessments[];
+}
+
+// ---------------------------------------------------------------------------
+// Finance (strictly private, isolated per user via RLS)
+// ---------------------------------------------------------------------------
+
+export type FinanceType = "income" | "expense";
+
+export interface FinanceTransaction {
+  id: string;
+  user_id: string;
+  type: FinanceType;
+  category: string;
+  amount: number;
+  description: string | null;
+  transaction_date: string;
+  created_at: string;
+}
+
+export interface FinanceData {
+  transactions: FinanceTransaction[];
+  /** Month keys present in the data, newest first ("YYYY-MM"). */
+  months: string[];
+  /** The month the summary cards default to ("YYYY-MM"). */
+  currentMonthKey: string;
+}
+
+export interface PersonalSnapshot {
+  /** Net balance (income − expenses) for the current month, in RM. */
+  monthBalance: number;
+  /** Number of courses with status "ongoing". */
+  activeCourses: number;
+}

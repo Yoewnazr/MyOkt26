@@ -23,7 +23,7 @@ src/
       analytics/     # /analytics
       calendar/      # /calendar
       team/          # /team
-      academic/      # /academic
+      academics/     # /academics
       finance/       # /finance
       notifications/ # /notifications
       activity/      # /activity

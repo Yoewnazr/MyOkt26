@@ -8,6 +8,9 @@ import { randomBytes } from "crypto";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { ACTIVE_WORKSPACE_COOKIE } from "@/lib/data";
 import type {
+  AssessmentCategory,
+  CourseStatus,
+  FinanceType,
   MemberRole,
   ProjectStatus,
   TaskPriority,
@@ -682,5 +685,220 @@ export async function setActiveWorkspace(formData: FormData): Promise<void> {
 
   revalidatePath("/", "layout");
   redirect("/dashboard");
+}
+
+// ---------------------------------------------------------------------------
+// Academics (personal)
+// ---------------------------------------------------------------------------
+
+export async function createCourse(input: {
+  code: string;
+  name: string;
+  creditHours: number;
+  semester: string;
+  lecturer: string | null;
+  targetGrade: string | null;
+}): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const code = input.code.trim();
+  const name = input.name.trim();
+  if (!code || !name) {
+    return { success: false, error: "Course code and name are required." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("academic_courses").insert({
+    user_id: user.id,
+    code,
+    name,
+    credit_hours: input.creditHours,
+    semester: input.semester,
+    lecturer: input.lecturer ?? null,
+    target_grade: input.targetGrade ?? null,
+  });
+
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath("/academics");
+  revalidatePath("/dashboard");
+  return { success: true };
+}
+
+export async function updateCourse(input: {
+  courseId: string;
+  code: string;
+  name: string;
+  creditHours: number;
+  semester: string;
+  lecturer: string | null;
+  targetGrade: string | null;
+  status: CourseStatus;
+}): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const code = input.code.trim();
+  const name = input.name.trim();
+  if (!code || !name) {
+    return { success: false, error: "Course code and name are required." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("academic_courses")
+    .update({
+      code,
+      name,
+      credit_hours: input.creditHours,
+      semester: input.semester,
+      lecturer: input.lecturer ?? null,
+      target_grade: input.targetGrade ?? null,
+      status: input.status,
+    })
+    .eq("id", input.courseId)
+    .eq("user_id", user.id);
+
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath("/academics");
+  revalidatePath("/dashboard");
+  return { success: true };
+}
+
+export async function deleteCourse(input: {
+  courseId: string;
+}): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("academic_courses")
+    .delete()
+    .eq("id", input.courseId)
+    .eq("user_id", user.id);
+
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath("/academics");
+  revalidatePath("/dashboard");
+  return { success: true };
+}
+
+export async function createAssessment(input: {
+  courseId: string;
+  title: string;
+  category: AssessmentCategory;
+  score: number;
+  maxScore: number;
+  weightage: number;
+  assessedAt: string | null;
+}): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const title = input.title.trim();
+  if (!title) return { success: false, error: "Assessment title is required." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("academic_assessments").insert({
+    course_id: input.courseId,
+    user_id: user.id,
+    title,
+    category: input.category,
+    score: input.score,
+    max_score: input.maxScore,
+    weightage: input.weightage,
+    assessed_at: input.assessedAt ?? null,
+  });
+
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath("/academics");
+  revalidatePath("/dashboard");
+  return { success: true };
+}
+
+export async function deleteAssessment(input: {
+  assessmentId: string;
+}): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("academic_assessments")
+    .delete()
+    .eq("id", input.assessmentId)
+    .eq("user_id", user.id);
+
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath("/academics");
+  revalidatePath("/dashboard");
+  return { success: true };
+}
+
+// ---------------------------------------------------------------------------
+// Finance (private)
+// ---------------------------------------------------------------------------
+
+export async function createTransaction(input: {
+  type: FinanceType;
+  category: string;
+  amount: number;
+  description: string | null;
+  transactionDate: string;
+}): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const category = input.category.trim();
+  const amount = Number(input.amount);
+  if (!category) return { success: false, error: "Category is required." };
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { success: false, error: "Amount must be greater than zero." };
+  }
+  if (!input.transactionDate) {
+    return { success: false, error: "Date is required." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("finance_transactions").insert({
+    user_id: user.id,
+    type: input.type,
+    category,
+    amount,
+    description: input.description?.trim() || null,
+    transaction_date: input.transactionDate,
+  });
+
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath("/finance");
+  revalidatePath("/dashboard");
+  return { success: true };
+}
+
+export async function deleteTransaction(input: {
+  transactionId: string;
+}): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("finance_transactions")
+    .delete()
+    .eq("id", input.transactionId)
+    .eq("user_id", user.id);
+
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath("/finance");
+  revalidatePath("/dashboard");
+  return { success: true };
 }
 

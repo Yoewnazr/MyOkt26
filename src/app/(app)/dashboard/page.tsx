@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { getCurrentUser } from "@/lib/supabase/server";
 import {
   getDashboardData,
+  getPersonalSnapshot,
   getWorkspacesForUser,
   resolveActiveWorkspace,
 } from "@/lib/data";
@@ -36,12 +37,15 @@ export default async function DashboardPage() {
         recentActivity: [],
       };
 
+  const snapshot = await getPersonalSnapshot(user.id);
+
   return (
     <DashboardView
       workspaces={workspaces}
       activeWorkspaceName={active?.workspace.name ?? null}
       data={data}
       hasWorkspace={Boolean(active)}
+      snapshot={snapshot}
     />
   );
 }

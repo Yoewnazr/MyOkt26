@@ -9,7 +9,9 @@ import {
   CheckCircle2,
   Clock,
   FolderKanban,
+  GraduationCap,
   Plus,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -25,7 +27,8 @@ import { CreateWorkspaceForm } from "@/components/dashboard/create-workspace-for
 import { PriorityBadge, StatusBadge } from "@/components/ui/badges";
 import { cn } from "@/lib/utils";
 import { formatDate, humanizeActivity } from "@/lib/task-meta";
-import type { DashboardData, Workspace } from "@/lib/types";
+import { formatMYR } from "@/lib/finance-meta";
+import type { DashboardData, PersonalSnapshot, Workspace } from "@/lib/types";
 
 interface StatCardProps {
   title: string;
@@ -56,6 +59,7 @@ interface DashboardViewProps {
   activeWorkspaceName: string | null;
   data: DashboardData;
   hasWorkspace: boolean;
+  snapshot: PersonalSnapshot;
 }
 
 export function DashboardView({
@@ -63,6 +67,7 @@ export function DashboardView({
   activeWorkspaceName,
   data,
   hasWorkspace,
+  snapshot,
 }: DashboardViewProps) {
   const [showCreate, setShowCreate] = useState(false);
 
@@ -131,6 +136,61 @@ export function DashboardView({
             </Card>
           ) : null}
 
+
+          {/* Private personal snapshot */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Card>
+              <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">
+                  This month&apos;s balance
+                </CardTitle>
+                <Wallet className="size-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div
+                  className={cn(
+                    "text-2xl font-semibold tracking-tight",
+                    snapshot.monthBalance >= 0
+                      ? "text-status-done"
+                      : "text-destructive"
+                  )}
+                >
+                  {formatMYR(snapshot.monthBalance)}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Private allowance tracker.{" "}
+                  <Link
+                    href="/finance"
+                    className="text-primary hover:underline"
+                  >
+                    Open finance
+                  </Link>
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">
+                  Active courses
+                </CardTitle>
+                <GraduationCap className="size-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-semibold tracking-tight">
+                  {snapshot.activeCourses}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Courses in progress.{" "}
+                  <Link
+                    href="/academics"
+                    className="text-primary hover:underline"
+                  >
+                    Open academics
+                  </Link>
+                </p>
+              </CardContent>
+            </Card>
+          </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard

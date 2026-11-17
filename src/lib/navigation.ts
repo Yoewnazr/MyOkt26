@@ -51,7 +51,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "Personal",
     items: [
-      { title: "Academic", href: "/academic", icon: GraduationCap },
+      { title: "Academics", href: "/academics", icon: GraduationCap },
       { title: "Finance", href: "/finance", icon: Wallet },
     ],
   },
