@@ -2,11 +2,21 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Calendar, LoaderCircle, Trash2 } from "lucide-react";
+import {
+  Calendar,
+  CheckSquare,
+  LoaderCircle,
+  Plus,
+  Square,
+  Trash2,
+} from "lucide-react";
 
 import {
+  addChecklistItem,
   createComment,
+  deleteChecklistItem,
   deleteTask,
+  toggleChecklistItem,
   updateTaskPriority,
   updateTaskStatus,
 } from "@/lib/actions";
@@ -35,6 +45,7 @@ import {
   isOverdue,
 } from "@/lib/task-meta";
 import type {
+  TaskChecklistItem,
   TaskCommentWithAuthor,
   TaskPriority,
   TaskStatus,
@@ -45,6 +56,7 @@ interface TaskDetailDrawerProps {
   workspaceId: string;
   task: TaskWithRelations;
   comments: TaskCommentWithAuthor[];
+  checklistItems: TaskChecklistItem[];
   canManage: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -55,6 +67,7 @@ export function TaskDetailDrawer({
   workspaceId,
   task,
   comments,
+  checklistItems,
   canManage,
   open,
   onOpenChange,
@@ -62,9 +75,11 @@ export function TaskDetailDrawer({
 }: TaskDetailDrawerProps) {
   const router = useRouter();
   const [comment, setComment] = useState("");
+  const [checklistTitle, setChecklistTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [addingItem, setAddingItem] = useState(false);
 
   async function handleCommentSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -111,7 +126,42 @@ export function TaskDetailDrawer({
     router.refresh();
   }
 
+  async function handleAddChecklistItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canManage || !checklistTitle.trim()) return;
+    setError(null);
+    setAddingItem(true);
+    const result = await addChecklistItem({
+      taskId: task.id,
+      title: checklistTitle,
+    });
+    setAddingItem(false);
+    if (!result.success) {
+      setError(result.error ?? "Failed to add checklist item.");
+      return;
+    }
+    setChecklistTitle("");
+    router.refresh();
+  }
+
+  async function handleToggleChecklist(item: TaskChecklistItem) {
+    if (!canManage) return;
+    await toggleChecklistItem({
+      checklistId: item.id,
+      isCompleted: !item.is_completed,
+    });
+    router.refresh();
+  }
+
+  async function handleDeleteChecklist(item: TaskChecklistItem) {
+    if (!canManage) return;
+    await deleteChecklistItem({ checklistId: item.id });
+    router.refresh();
+  }
+
   const assignee = task.assignee;
+  const checklistDone = checklistItems.filter((i) => i.is_completed).length;
+  const checklistTotal = checklistItems.length;
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -233,6 +283,115 @@ export function TaskDetailDrawer({
               Delete task
             </Button>
           ) : null}
+
+          <Separator />
+
+          {/* Checklist */}
+          <div>
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-sm font-semibold">
+                Checklist
+                {checklistTotal > 0
+                  ? ` (${checklistDone}/${checklistTotal})`
+                  : ""}
+              </h3>
+              {checklistTotal > 0 ? (
+                <div className="h-1.5 w-20 overflow-hidden rounded-full bg-secondary">
+                  <div
+                    className="h-full rounded-full bg-status-done transition-all"
+                    style={{
+                      width: `${
+                        checklistTotal > 0
+                          ? Math.round((checklistDone / checklistTotal) * 100)
+                          : 0
+                      }%`,
+                    }}
+                  />
+                </div>
+              ) : null}
+            </div>
+
+            {checklistItems.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No checklist items yet.
+              </p>
+            ) : (
+              <ul className="space-y-1.5">
+                {checklistItems.map((item) => (
+                  <li
+                    key={item.id}
+                    className="group flex items-center gap-2 rounded-md px-1 py-1 hover:bg-accent/40"
+                  >
+                    <button
+                      type="button"
+                      aria-label={
+                        item.is_completed ? "Mark incomplete" : "Mark complete"
+                      }
+                      disabled={!canManage}
+                      className="shrink-0 text-muted-foreground transition-colors hover:text-status-done disabled:cursor-not-allowed disabled:opacity-50"
+                      onClick={() => void handleToggleChecklist(item)}
+                    >
+                      {item.is_completed ? (
+                        <CheckSquare className="size-4 text-status-done" />
+                      ) : (
+                        <Square className="size-4" />
+                      )}
+                    </button>
+                    <span
+                      className={cn(
+                        "min-w-0 flex-1 text-sm",
+                        item.is_completed &&
+                          "text-muted-foreground line-through"
+                      )}
+                    >
+                      {item.title}
+                    </span>
+                    {canManage ? (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-6 shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
+                        aria-label="Delete checklist item"
+                        onClick={() => void handleDeleteChecklist(item)}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {canManage ? (
+              <form
+                className="mt-3 flex items-center gap-2"
+                onSubmit={handleAddChecklistItem}
+              >
+                <Input
+                  placeholder="Add an item…"
+                  value={checklistTitle}
+                  onChange={(e) => setChecklistTitle(e.target.value)}
+                />
+                <Button
+                  type="submit"
+                  size="icon"
+                  className="size-9 shrink-0"
+                  disabled={addingItem || !checklistTitle.trim()}
+                  aria-label="Add checklist item"
+                >
+                  {addingItem ? (
+                    <LoaderCircle className="animate-spin" />
+                  ) : (
+                    <Plus className="size-4" />
+                  )}
+                </Button>
+              </form>
+            ) : (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Viewers cannot manage checklists.
+              </p>
+            )}
+          </div>
 
           <Separator />
 

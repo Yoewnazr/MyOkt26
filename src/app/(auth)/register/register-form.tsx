@@ -9,12 +9,18 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  MATRIC_BODY_PATTERN,
+  MATRIC_PREFIX,
+  formatMatric,
+} from "@/lib/utils";
 
 export function RegisterForm() {
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [matricBody, setMatricBody] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -22,6 +28,13 @@ export function RegisterForm() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+
+    const body = matricBody.trim();
+    if (body && !MATRIC_BODY_PATTERN.test(body)) {
+      setError("Matric number must be a 4-digit body number (e.g. 0027).");
+      return;
+    }
+
     setLoading(true);
 
     const supabase = createClient();
@@ -29,7 +42,10 @@ export function RegisterForm() {
       email,
       password,
       options: {
-        data: { display_name: name.trim() },
+        data: {
+          display_name: name.trim(),
+          matric_no: formatMatric(body),
+        },
       },
     });
 
@@ -105,6 +121,30 @@ export function RegisterForm() {
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="matric">Matric number</Label>
+            <div className="flex">
+              <span className="inline-flex shrink-0 items-center rounded-l-md border border-r-0 border-input bg-secondary px-3 text-sm text-muted-foreground">
+                {MATRIC_PREFIX}
+              </span>
+              <Input
+                id="matric"
+                type="text"
+                inputMode="numeric"
+                pattern="\d{4}"
+                maxLength={4}
+                placeholder="0027"
+                className="rounded-l-none"
+                value={matricBody}
+                onChange={(e) =>
+                  setMatricBody(e.target.value.replace(/\D/g, ""))
+                }
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Optional — your 4-digit trainee body number.
+            </p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>

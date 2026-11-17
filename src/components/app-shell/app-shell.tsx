@@ -5,7 +5,7 @@ import { useState } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppHeader } from "@/components/app-shell/header";
 import { Sidebar } from "@/components/app-shell/sidebar";
-import type { Workspace } from "@/lib/types";
+import type { Notification, Workspace } from "@/lib/types";
 
 /**
  * Authenticated application shell: collapsible sidebar + top header + content.
@@ -19,6 +19,8 @@ interface AppShellProps {
   email: string | null;
   workspaces?: Workspace[];
   activeWorkspaceId?: string | null;
+  notifications?: Notification[];
+  unreadNotificationCount?: number;
 }
 
 export function AppShell({
@@ -28,6 +30,8 @@ export function AppShell({
   email,
   workspaces = [],
   activeWorkspaceId = null,
+  notifications = [],
+  unreadNotificationCount = 0,
 }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
 
@@ -47,6 +51,8 @@ export function AppShell({
             email={email}
             workspaces={workspaces}
             activeWorkspaceId={activeWorkspaceId}
+            notifications={notifications}
+            unreadNotificationCount={unreadNotificationCount}
           />
           <main className="flex-1 overflow-y-auto">{children}</main>
         </div>

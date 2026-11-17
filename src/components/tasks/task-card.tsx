@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Calendar,
+  CheckSquare,
   GripVertical,
   MessageSquare,
 } from "lucide-react";
@@ -35,6 +36,11 @@ export function TaskCard({
   const [pending, startTransition] = useTransition();
   const statusIndex = TASK_STATUSES.indexOf(task.status);
   const overdue = isOverdue(task.due_at);
+  const checklist = task.checklist;
+  const checklistTotal = checklist?.total ?? 0;
+  const checklistDone = checklist?.completed ?? 0;
+  const checklistPercent =
+    checklistTotal > 0 ? Math.round((checklistDone / checklistTotal) * 100) : 0;
 
   function move(direction: -1 | 1) {
     if (!canManage) return;
@@ -94,6 +100,21 @@ export function TaskCard({
           </span>
         ) : null}
       </div>
+
+      {checklistTotal > 0 ? (
+        <div className="mt-2 flex items-center gap-1.5">
+          <CheckSquare className="size-3 text-muted-foreground" />
+          <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-secondary">
+            <div
+              className="h-full rounded-full bg-status-done transition-all"
+              style={{ width: `${checklistPercent}%` }}
+            />
+          </div>
+          <span className="text-xs text-muted-foreground">
+            {checklistDone}/{checklistTotal}
+          </span>
+        </div>
+      ) : null}
 
       <div className="mt-2.5 flex items-center justify-between">
         {task.assignee ? (

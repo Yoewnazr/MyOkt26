@@ -103,6 +103,37 @@ async function logActivity(
   });
 }
 
+/**
+ * Insert an in-app notification for a recipient user. Deduplicates recipients
+ * and skips the actor (users should never notify themselves). RLS permits
+ * cross-user inserts when the actor and recipient share a workspace, which is
+ * always the case for the task-assignment and comment flows that call this.
+ */
+async function notifyUsers(
+  actorId: string,
+  recipients: (string | null | undefined)[],
+  title: string,
+  message: string
+) {
+  const targets = Array.from(
+    new Set(
+      recipients.filter(
+        (id): id is string => Boolean(id) && id !== actorId
+      )
+    )
+  );
+  if (targets.length === 0) return;
+
+  const supabase = await createClient();
+  await supabase.from("notifications").insert(
+    targets.map((userId) => ({
+      user_id: userId,
+      title,
+      message,
+    }))
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Projects
 // ---------------------------------------------------------------------------
@@ -222,6 +253,9 @@ export async function createTask(input: {
   await logActivity(input.workspaceId, user.id, "task.created", "task", data.id, {
     title,
   });
+  if (input.assigneeId && input.assigneeId !== user.id) {
+    await notifyUsers(user.id, [input.assigneeId], "New task assigned", `You were assigned to: ${title}`);
+  }
   revalidatePath("/tasks");
   revalidatePath("/projects");
   revalidatePath("/dashboard");
@@ -251,6 +285,15 @@ export async function updateTask(input: {
   if (!title) return { success: false, error: "Task title is required." };
 
   const supabase = await createClient();
+
+  // Read the previous assignee so we only notify on an actual reassignment.
+  const { data: previous } = await supabase
+    .from("tasks")
+    .select("assignee_id")
+    .eq("id", input.taskId)
+    .eq("workspace_id", input.workspaceId)
+    .maybeSingle();
+
   const { error } = await supabase
     .from("tasks")
     .update({
@@ -270,6 +313,18 @@ export async function updateTask(input: {
   await logActivity(input.workspaceId, user.id, "task.updated", "task", input.taskId, {
     title,
   });
+
+  // Notify the new assignee only when the task is reassigned to a different
+  // user (and never the actor themselves).
+  const previousAssignee = (previous?.assignee_id as string | null) ?? null;
+  if (
+    input.assigneeId &&
+    input.assigneeId !== user.id &&
+    input.assigneeId !== previousAssignee
+  ) {
+    await notifyUsers(user.id, [input.assigneeId], "New task assigned", `You were assigned to: ${title}`);
+  }
+
   revalidatePath("/tasks");
   revalidatePath("/projects");
   revalidatePath("/dashboard");
@@ -396,6 +451,15 @@ export async function createComment(input: {
   if (!body) return { success: false, error: "Comment cannot be empty." };
 
   const supabase = await createClient();
+
+  // Fetch the task so we can notify its assignee and creator.
+  const { data: task } = await supabase
+    .from("tasks")
+    .select("title, assignee_id, created_by")
+    .eq("id", input.taskId)
+    .eq("workspace_id", input.workspaceId)
+    .maybeSingle();
+
   const { error } = await supabase.from("task_comments").insert({
     task_id: input.taskId,
     author_id: user.id,
@@ -405,6 +469,17 @@ export async function createComment(input: {
   if (error) return { success: false, error: error.message };
 
   await logActivity(input.workspaceId, user.id, "comment.created", "task", input.taskId);
+
+  // Notify the task's assignee and creator (excluding the comment author).
+  if (task) {
+    await notifyUsers(
+      user.id,
+      [(task as { assignee_id: string | null }).assignee_id, (task as { created_by: string | null }).created_by],
+      "New comment on task",
+      `${user.email ?? "Someone"} commented on: ${(task as { title: string }).title}`
+    );
+  }
+
   revalidatePath("/tasks");
   revalidatePath("/projects");
   return { success: true };
@@ -899,6 +974,161 @@ export async function deleteTransaction(input: {
 
   revalidatePath("/finance");
   revalidatePath("/dashboard");
+  return { success: true };
+}
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+
+export async function markNotificationRead(input: {
+  notificationId: string;
+}): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("notifications")
+    .update({ read_at: new Date().toISOString() })
+    .eq("id", input.notificationId)
+    .eq("user_id", user.id);
+
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath("/notifications");
+  revalidatePath("/", "layout");
+  return { success: true };
+}
+
+export async function markAllNotificationsRead(): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("notifications")
+    .update({ read_at: new Date().toISOString() })
+    .eq("user_id", user.id)
+    .is("read_at", null);
+
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath("/notifications");
+  revalidatePath("/", "layout");
+  return { success: true };
+}
+
+// ---------------------------------------------------------------------------
+// Task checklists (sub-tasks)
+// ---------------------------------------------------------------------------
+
+/** Resolve the workspace id for a task so membership rules can be enforced. */
+async function getWorkspaceIdForTask(taskId: string): Promise<string | null> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("tasks")
+    .select("workspace_id")
+    .eq("id", taskId)
+    .maybeSingle();
+  return (data?.workspace_id as string) ?? null;
+}
+
+export async function addChecklistItem(input: {
+  taskId: string;
+  title: string;
+}): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const title = input.title.trim();
+  if (!title) return { success: false, error: "Checklist item cannot be empty." };
+
+  const workspaceId = await getWorkspaceIdForTask(input.taskId);
+  if (!workspaceId) return { success: false, error: "Task not found." };
+
+  const denied = await assertCanManage(workspaceId);
+  if (denied) return denied;
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("task_checklists").insert({
+    task_id: input.taskId,
+    title,
+    created_by: user.id,
+  });
+
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath("/tasks");
+  revalidatePath("/projects");
+  return { success: true };
+}
+
+export async function toggleChecklistItem(input: {
+  checklistId: string;
+  isCompleted: boolean;
+}): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  // Resolve the owning task, then enforce workspace membership.
+  const supabase = await createClient();
+  const { data: item } = await supabase
+    .from("task_checklists")
+    .select("task_id")
+    .eq("id", input.checklistId)
+    .maybeSingle();
+
+  if (!item) return { success: false, error: "Checklist item not found." };
+
+  const workspaceId = await getWorkspaceIdForTask(item.task_id as string);
+  if (!workspaceId) return { success: false, error: "Task not found." };
+
+  const denied = await assertCanManage(workspaceId);
+  if (denied) return denied;
+
+  const { error } = await supabase
+    .from("task_checklists")
+    .update({ is_completed: input.isCompleted })
+    .eq("id", input.checklistId);
+
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath("/tasks");
+  revalidatePath("/projects");
+  return { success: true };
+}
+
+export async function deleteChecklistItem(input: {
+  checklistId: string;
+}): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const supabase = await createClient();
+  const { data: item } = await supabase
+    .from("task_checklists")
+    .select("task_id")
+    .eq("id", input.checklistId)
+    .maybeSingle();
+
+  if (!item) return { success: false, error: "Checklist item not found." };
+
+  const workspaceId = await getWorkspaceIdForTask(item.task_id as string);
+  if (!workspaceId) return { success: false, error: "Task not found." };
+
+  const denied = await assertCanManage(workspaceId);
+  if (denied) return denied;
+
+  const { error } = await supabase
+    .from("task_checklists")
+    .delete()
+    .eq("id", input.checklistId);
+
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath("/tasks");
+  revalidatePath("/projects");
   return { success: true };
 }
 

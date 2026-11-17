@@ -5,14 +5,17 @@ import type {
   AcademicCourseWithAssessments,
   AcademicsData,
   ActivityLogWithActor,
+  ChecklistProgress,
   DashboardData,
   FinanceData,
   FinanceTransaction,
   MemberRole,
+  Notification,
   PersonalSnapshot,
   Profile,
   ProjectWithProgress,
   Task,
+  TaskChecklistItem,
   TaskCommentWithAuthor,
   TaskStatus,
   TaskWithRelations,
@@ -346,13 +349,17 @@ export async function getTasksWithRelations(
     )
   );
 
-  const [profilesRes, projectsRes] = await Promise.all([
+  const [profilesRes, projectsRes, checklistsRes] = await Promise.all([
     userIds.length
       ? supabase.from("profiles").select("*").in("id", userIds)
       : Promise.resolve({ data: null }),
     projectIds.length
       ? supabase.from("projects").select("id, name").in("id", projectIds)
       : Promise.resolve({ data: null }),
+    supabase
+      .from("task_checklists")
+      .select("task_id, is_completed")
+      .in("task_id", rows.map((t) => t.id)),
   ]);
 
   const profileMap = new Map<string, Profile>(
@@ -365,11 +372,21 @@ export async function getTasksWithRelations(
     ])
   );
 
+  // Batch-loaded checklist counts (avoids an N+1 query per task card).
+  const checklistMap = new Map<string, ChecklistProgress>();
+  for (const item of checklistsRes.data ?? []) {
+    const entry = checklistMap.get(item.task_id) ?? { total: 0, completed: 0 };
+    entry.total += 1;
+    if (item.is_completed) entry.completed += 1;
+    checklistMap.set(item.task_id, entry);
+  }
+
   return rows.map((t) => ({
     ...t,
     assignee: t.assignee_id ? profileMap.get(t.assignee_id) ?? null : null,
     creator: t.created_by ? profileMap.get(t.created_by) ?? null : null,
     projectName: t.project_id ? projectMap.get(t.project_id) ?? null : null,
+    checklist: checklistMap.get(t.id),
   }));
 }
 /** Fetch a single task by id with assignee/creator/project relations. */
@@ -722,6 +739,111 @@ export async function getPersonalSnapshot(
     monthBalance,
     activeCourses: (coursesRes.data ?? []).length,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+
+/**
+ * Unread notification count for the current user (powers the header badge).
+ */
+export async function getUnreadNotificationCount(
+  userId: string
+): Promise<number> {
+  const supabase = await createClient();
+  const { count, error } = await supabase
+    .from("notifications")
+    .select("*", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .is("read_at", null);
+
+  if (error) return 0;
+  return count ?? 0;
+}
+
+/**
+ * Most recent notifications for the current user (newest first). RLS restricts
+ * the rows to the signed-in user.
+ */
+export async function getRecentNotifications(
+  userId: string,
+  limit = 10
+): Promise<Notification[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("notifications")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (error) return [];
+  return (data ?? []) as Notification[];
+}
+
+/**
+ * Full notification history for the /notifications page.
+ */
+export async function getAllNotifications(
+  userId: string
+): Promise<Notification[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("notifications")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+
+  if (error) return [];
+  return (data ?? []) as Notification[];
+}
+
+// ---------------------------------------------------------------------------
+// Task checklists (sub-tasks)
+// ---------------------------------------------------------------------------
+
+/**
+ * Checklist items for a task, ordered by position then creation time.
+ */
+export async function getChecklistItems(
+  taskId: string
+): Promise<TaskChecklistItem[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("task_checklists")
+    .select("*")
+    .eq("task_id", taskId)
+    .order("position", { ascending: true })
+    .order("created_at", { ascending: true });
+
+  if (error) return [];
+  return (data ?? []) as TaskChecklistItem[];
+}
+
+/**
+ * Batch-load checklist items for a set of tasks, keyed by task id. Mirrors
+ * getAllTaskComments and avoids an N+1 query when opening the detail drawer.
+ */
+export async function getAllTaskChecklists(
+  taskIds: string[]
+): Promise<Record<string, TaskChecklistItem[]>> {
+  const result: Record<string, TaskChecklistItem[]> = {};
+  if (taskIds.length === 0) return result;
+
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("task_checklists")
+    .select("*")
+    .in("task_id", taskIds)
+    .order("position", { ascending: true })
+    .order("created_at", { ascending: true });
+
+  for (const item of data ?? []) {
+    (result[item.task_id] ??= []).push(item as TaskChecklistItem);
+  }
+
+  return result;
 }
 
 

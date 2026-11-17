@@ -40,10 +40,14 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
 
-  // Protected: everything except the auth pages. The app lives at the root
-  // (route group `(app)` maps /dashboard, /projects, etc.).
+  // Public routes that must remain accessible during password recovery (and
+  // while unauthenticated). `/auth/callback` is the Supabase email-link target.
   const isAuthRoute =
-    pathname.startsWith("/login") || pathname.startsWith("/register");
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/register") ||
+    pathname.startsWith("/forgot-password") ||
+    pathname.startsWith("/reset-password") ||
+    pathname.startsWith("/auth/callback");
   const isProtectedRoute = !isAuthRoute;
 
   if (!user && isProtectedRoute) {
@@ -54,10 +58,17 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (user && isAuthRoute) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
-    url.searchParams.delete("next");
-    return NextResponse.redirect(url);
+    // The reset-password page requires an authenticated recovery session;
+    // allow it through. Redirect away from the pure auth pages only.
+    const isRecoveryRoute =
+      pathname.startsWith("/reset-password") ||
+      pathname.startsWith("/auth/callback");
+    if (!isRecoveryRoute) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/dashboard";
+      url.searchParams.delete("next");
+      return NextResponse.redirect(url);
+    }
   }
 
   return supabaseResponse;

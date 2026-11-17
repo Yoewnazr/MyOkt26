@@ -5,6 +5,7 @@ import { FolderKanban } from "lucide-react";
 import { getCurrentUser } from "@/lib/supabase/server";
 import {
   canManageRole,
+  getAllTaskChecklists,
   getAllTaskComments,
   getProjectById,
   getProjectsWithProgress,
@@ -46,7 +47,10 @@ export default async function ProjectDetailPage({
     getProjectsWithProgress(active.workspace.id),
   ]);
 
-  const comments = await getAllTaskComments(tasks.map((t) => t.id));
+  const [comments, checklists] = await Promise.all([
+    getAllTaskComments(tasks.map((t) => t.id)),
+    getAllTaskChecklists(tasks.map((t) => t.id)),
+  ]);
 
   // Only show projects from the active workspace.
   if (!project || project.workspace_id !== active.workspace.id) {
@@ -62,6 +66,7 @@ export default async function ProjectDetailPage({
       members={active.members}
       canManage={canManageRole(active.role)}
       initialComments={comments}
+      initialChecklists={checklists}
     />
   );
 }

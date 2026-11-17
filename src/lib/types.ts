@@ -123,10 +123,27 @@ export interface TaskWithRelations extends Task {
   assignee: Profile | null;
   creator: Profile | null;
   projectName: string | null;
+  /** Batch-loaded checklist progress (optional, populated by the data layer). */
+  checklist?: ChecklistProgress;
 }
 
 export interface TaskCommentWithAuthor extends TaskComment {
   author: Profile | null;
+}
+
+export interface TaskChecklistItem {
+  id: string;
+  task_id: string;
+  title: string;
+  is_completed: boolean;
+  position: number;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface ChecklistProgress {
+  total: number;
+  completed: number;
 }
 
 export interface ActivityLogWithActor extends ActivityLog {

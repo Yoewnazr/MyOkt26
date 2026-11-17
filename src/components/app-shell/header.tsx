@@ -22,10 +22,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { createClient } from "@/lib/supabase/client";
-import { setActiveWorkspace } from "@/lib/actions";
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+  setActiveWorkspace,
+} from "@/lib/actions";
 import { CreateWorkspaceForm } from "@/components/dashboard/create-workspace-form";
 import { getInitials } from "@/lib/utils";
-import type { Workspace } from "@/lib/types";
+import { formatDateTime } from "@/lib/task-meta";
+import type { Notification, Workspace } from "@/lib/types";
 
 interface AppHeaderProps {
   displayName: string;
@@ -33,6 +38,8 @@ interface AppHeaderProps {
   email: string | null;
   workspaces?: Workspace[];
   activeWorkspaceId?: string | null;
+  notifications?: Notification[];
+  unreadNotificationCount?: number;
 }
 
 /**
@@ -44,6 +51,8 @@ export function AppHeader({
   email,
   workspaces = [],
   activeWorkspaceId = null,
+  notifications = [],
+  unreadNotificationCount = 0,
 }: AppHeaderProps) {
   const router = useRouter();
   const [showCreate, setShowCreate] = useState(false);
@@ -61,6 +70,16 @@ export function AppHeader({
     const form = new FormData();
     form.set("workspaceId", workspaceId);
     void setActiveWorkspace(form);
+  }
+
+  function handleMarkRead(notificationId: string) {
+    void markNotificationRead({ notificationId });
+    router.refresh();
+  }
+
+  function handleMarkAllRead() {
+    void markAllNotificationsRead();
+    router.refresh();
   }
 
   return (
@@ -119,9 +138,79 @@ export function AppHeader({
 
       {/* Actions */}
       <div className="flex items-center gap-1">
-        <Button variant="ghost" size="icon" aria-label="Notifications">
-          <Bell className="size-4" />
-        </Button>
+        {/* Notifications bell */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Notifications"
+              className="relative"
+            >
+              <Bell className="size-4" />
+              {unreadNotificationCount > 0 ? (
+                <span className="absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-4 text-destructive-foreground">
+                  {unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}
+                </span>
+              ) : null}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-80">
+            <div className="flex items-center justify-between px-2 py-1.5">
+              <DropdownMenuLabel className="px-0">Notifications</DropdownMenuLabel>
+              {unreadNotificationCount > 0 ? (
+                <button
+                  type="button"
+                  className="text-xs font-medium text-primary hover:underline"
+                  onClick={handleMarkAllRead}
+                >
+                  Mark all as read
+                </button>
+              ) : null}
+            </div>
+            <DropdownMenuSeparator />
+            {notifications.length === 0 ? (
+              <p className="px-2 py-6 text-center text-sm text-muted-foreground">
+                No notifications yet.
+              </p>
+            ) : (
+              <div className="max-h-80 overflow-y-auto">
+                {notifications.map((n) => (
+                  <div
+                    key={n.id}
+                    className="flex items-start gap-2 px-2 py-2 transition-colors hover:bg-accent/40"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium">{n.title}</p>
+                      {n.message ? (
+                        <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                          {n.message}
+                        </p>
+                      ) : null}
+                      <p className="mt-0.5 text-[11px] text-muted-foreground/70">
+                        {formatDateTime(n.created_at)}
+                      </p>
+                    </div>
+                    {!n.read_at ? (
+                      <button
+                        type="button"
+                        aria-label="Mark as read"
+                        className="mt-0.5 shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                        onClick={() => handleMarkRead(n.id)}
+                      >
+                        <Check className="size-3.5" />
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => router.push("/notifications")}>
+              View all notifications
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

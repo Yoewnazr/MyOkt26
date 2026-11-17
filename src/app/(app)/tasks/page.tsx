@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { getCurrentUser } from "@/lib/supabase/server";
 import {
   canManageRole,
+  getAllTaskChecklists,
   getAllTaskComments,
   getProjectsWithProgress,
   getTasksWithRelations,
@@ -36,7 +37,10 @@ export default async function TasksPage() {
     getProjectsWithProgress(active.workspace.id),
   ]);
 
-  const comments = await getAllTaskComments(tasks.map((t) => t.id));
+  const [comments, checklists] = await Promise.all([
+    getAllTaskComments(tasks.map((t) => t.id)),
+    getAllTaskChecklists(tasks.map((t) => t.id)),
+  ]);
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-6 lg:p-8">
@@ -54,6 +58,7 @@ export default async function TasksPage() {
         members={active.members}
         canManage={canManageRole(active.role)}
         initialComments={comments}
+        initialChecklists={checklists}
       />
     </div>
   );

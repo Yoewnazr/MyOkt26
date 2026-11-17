@@ -66,7 +66,8 @@ src/
 ## Auth Flow
 
 - Unauthenticated users are redirected to `/login` (with a `?next=` return path).
-- `/login` and `/register` are public; all other routes require a session.
+- `/login`, `/register`, `/forgot-password`, `/reset-password`, and `/auth/callback` are public; all other routes require a session.
+- Password recovery: `/forgot-password` sends a reset link via `resetPasswordForEmail`, the email links to `/auth/callback?next=/reset-password` (which exchanges the code for a session), and `/reset-password` updates the password.
 - Session refresh is handled in `src/proxy.ts` (Supabase SSR `updateSession`).
 
 ## Scripts
@@ -81,6 +82,13 @@ src/
 ## Phase 1 (Complete)
 
 Foundation: scaffold, design system, Supabase clients, app shell, and route structure. See commit history for details.
+
+## Phase 5 (Complete)
+
+- **Notifications:** app-header bell with unread badge, mark-as-read / mark-all-as-read server actions, and a full `/notifications` history view. Tasks created/reassigned to a different assignee and comments notify the task's assignee + creator (self-notifications excluded).
+- **Task checklists:** sub-task management inside the task detail drawer, plus compact progress indicators on Kanban cards.
+- **Password recovery:** `/forgot-password` and `/reset-password` pages wired to Supabase's `resetPasswordForEmail` / `updateUser`, with `/auth/callback` exchanging the recovery code.
+- **Matric input:** standardized `DPNS 2/2026(11)-XXXX` input on `/register` and `/settings`.
 
 ## Roadmap
 

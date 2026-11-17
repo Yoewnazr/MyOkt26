@@ -15,6 +15,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { updateProfile } from "@/lib/actions";
+import {
+  MATRIC_BODY_PATTERN,
+  MATRIC_PREFIX,
+  extractMatricBody,
+  formatMatric,
+} from "@/lib/utils";
 
 interface ProfileFormProps {
   email: string;
@@ -31,7 +37,7 @@ export function ProfileForm({
 }: ProfileFormProps) {
   const router = useRouter();
   const [name, setName] = useState(displayName);
-  const [matric, setMatric] = useState(matricNo);
+  const [matricBody, setMatricBody] = useState(extractMatricBody(matricNo));
   const [phone, setPhone] = useState(phoneNo);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,9 +49,16 @@ export function ProfileForm({
     setError(null);
     setSaved(false);
 
+    const body = matricBody.trim();
+    if (body && !MATRIC_BODY_PATTERN.test(body)) {
+      setError("Matric number must be a 4-digit body number (e.g. 0027).");
+      setBusy(false);
+      return;
+    }
+
     const res = await updateProfile({
       displayName: name,
-      matricNo: matric,
+      matricNo: formatMatric(body) ?? "",
       phoneNo: phone,
     });
 
@@ -88,12 +101,24 @@ export function ProfileForm({
 
           <div className="space-y-2">
             <Label htmlFor="matric-no">Matric number</Label>
-            <Input
-              id="matric-no"
-              value={matric}
-              onChange={(e) => setMatric(e.target.value)}
-              placeholder="e.g. A19CS0123"
-            />
+            <div className="flex">
+              <span className="inline-flex shrink-0 items-center rounded-l-md border border-r-0 border-input bg-secondary px-3 text-sm text-muted-foreground">
+                {MATRIC_PREFIX}
+              </span>
+              <Input
+                id="matric-no"
+                type="text"
+                inputMode="numeric"
+                pattern="\d{4}"
+                maxLength={4}
+                placeholder="0027"
+                className="rounded-l-none"
+                value={matricBody}
+                onChange={(e) =>
+                  setMatricBody(e.target.value.replace(/\D/g, ""))
+                }
+              />
+            </div>
           </div>
 
           <div className="space-y-2">

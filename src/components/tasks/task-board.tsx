@@ -18,6 +18,7 @@ import {
 import { EmptyState } from "@/components/ui/badges";
 import type {
   Project,
+  TaskChecklistItem,
   TaskCommentWithAuthor,
   TaskWithRelations,
   WorkspaceMemberWithProfile,
@@ -32,6 +33,7 @@ interface TaskBoardProps {
   members: WorkspaceMemberWithProfile[];
   canManage: boolean;
   initialComments: Record<string, TaskCommentWithAuthor[]>;
+  initialChecklists: Record<string, TaskChecklistItem[]>;
 }
 
 export function TaskBoard({
@@ -41,6 +43,7 @@ export function TaskBoard({
   members,
   canManage,
   initialComments,
+  initialChecklists,
 }: TaskBoardProps) {
   const [view, setView] = useState<ViewMode>("kanban");
   const [createOpen, setCreateOpen] = useState(false);
@@ -132,6 +135,7 @@ export function TaskBoard({
           workspaceId={workspaceId}
           task={selectedTask}
           comments={initialComments[selectedTask.id] ?? []}
+          checklistItems={initialChecklists[selectedTask.id] ?? []}
           canManage={canManage}
           open={Boolean(selectedTask)}
           onOpenChange={(open) => {

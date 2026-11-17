@@ -18,6 +18,7 @@ import type {
   Project,
   ProjectStatus,
   ProjectWithProgress,
+  TaskChecklistItem,
   TaskCommentWithAuthor,
   TaskWithRelations,
   WorkspaceMemberWithProfile,
@@ -37,6 +38,7 @@ interface ProjectDetailViewProps {
   members: WorkspaceMemberWithProfile[];
   canManage: boolean;
   initialComments: Record<string, TaskCommentWithAuthor[]>;
+  initialChecklists: Record<string, TaskChecklistItem[]>;
 }
 
 export function ProjectDetailView({
@@ -47,6 +49,7 @@ export function ProjectDetailView({
   members,
   canManage,
   initialComments,
+  initialChecklists,
 }: ProjectDetailViewProps) {
   const router = useRouter();
 
@@ -116,6 +119,7 @@ export function ProjectDetailView({
         members={members}
         canManage={canManage}
         initialComments={initialComments}
+        initialChecklists={initialChecklists}
       />
     </div>
   );
