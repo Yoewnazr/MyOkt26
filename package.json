@@ -26,7 +26,6 @@
     "tailwind-merge": "^3.7.0"
   },
   "devDependencies": {
-    "@next/swc-win32-x64-msvc": "^16.4.6",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
