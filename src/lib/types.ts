@@ -82,6 +82,24 @@ export interface ActivityLog {
   created_at: string;
 }
 
+export interface WorkspaceInvite {
+  id: string;
+  workspace_id: string;
+  token: string;
+  role: MemberRole;
+  created_by: string | null;
+  expires_at: string;
+  max_uses: number;
+  use_count: number;
+  created_at: string;
+}
+
+export interface WorkspaceInviteWithWorkspace extends WorkspaceInvite {
+  workspace: Workspace | null;
+  creator: Profile | null;
+  isExpired: boolean;
+}
+
 export interface Notification {
   id: string;
   user_id: string;

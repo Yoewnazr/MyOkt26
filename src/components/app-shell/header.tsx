@@ -1,6 +1,7 @@
 "use client";
 
-import { Bell, Check, ChevronsUpDown, LogOut, Settings } from "lucide-react";
+import { useState } from "react";
+import { Bell, Check, ChevronsUpDown, LogOut, Plus, Settings } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -13,8 +14,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { createClient } from "@/lib/supabase/client";
 import { setActiveWorkspace } from "@/lib/actions";
+import { CreateWorkspaceForm } from "@/components/dashboard/create-workspace-form";
 import { getInitials } from "@/lib/utils";
 import type { Workspace } from "@/lib/types";
 
@@ -37,6 +46,7 @@ export function AppHeader({
   activeWorkspaceId = null,
 }: AppHeaderProps) {
   const router = useRouter();
+  const [showCreate, setShowCreate] = useState(false);
   const active = workspaces.find((w) => w.id === activeWorkspaceId) ?? null;
   const workspaceInitial = (active?.name ?? "W").charAt(0).toUpperCase();
 
@@ -47,40 +57,46 @@ export function AppHeader({
     router.refresh();
   }
 
+  function handleSwitch(workspaceId: string) {
+    const form = new FormData();
+    form.set("workspaceId", workspaceId);
+    void setActiveWorkspace(form);
+  }
+
   return (
     <header className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4 lg:px-6">
       {/* Workspace switcher */}
-      {workspaces.length > 0 ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-2 text-sm text-muted-foreground hover:text-foreground"
-            >
-              <span className="size-5 rounded bg-primary/20 text-xs font-semibold leading-5 text-primary">
-                {workspaceInitial}
-              </span>
-              <span className="hidden max-w-40 truncate sm:inline">
-                {active?.name ?? "Select workspace"}
-              </span>
-              <ChevronsUpDown className="size-3.5 opacity-60" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-60">
-            <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
-            {workspaces.map((w) => {
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="gap-2 text-sm text-muted-foreground hover:text-foreground"
+          >
+            <span className="size-5 rounded bg-primary/20 text-xs font-semibold leading-5 text-primary">
+              {workspaceInitial}
+            </span>
+            <span className="hidden max-w-40 truncate sm:inline">
+              {active?.name ?? "Select workspace"}
+            </span>
+            <ChevronsUpDown className="size-3.5 opacity-60" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-60">
+          <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
+          {workspaces.length === 0 ? (
+            <p className="px-2 py-1.5 text-xs text-muted-foreground">
+              No workspaces yet.
+            </p>
+          ) : (
+            workspaces.map((w) => {
               const isActive = w.id === activeWorkspaceId;
               return (
                 <DropdownMenuItem
                   key={w.id}
                   className="gap-2"
                   disabled={isActive}
-                  onSelect={() => {
-                    const form = new FormData();
-                    form.set("workspaceId", w.id);
-                    void setActiveWorkspace(form);
-                  }}
+                  onSelect={() => handleSwitch(w.id)}
                 >
                   <span className="flex size-5 items-center justify-center rounded bg-primary/20 text-xs font-semibold text-primary">
                     {w.name.charAt(0).toUpperCase()}
@@ -89,12 +105,17 @@ export function AppHeader({
                   {isActive ? <Check className="ml-auto size-4" /> : null}
                 </DropdownMenuItem>
               );
-            })}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : (
-        <div className="text-sm text-muted-foreground">Personal workspace</div>
-      )}
+            })
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="gap-2 text-primary focus:text-primary"
+            onSelect={() => setShowCreate(true)}
+          >
+            <Plus className="size-4" /> New workspace
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
 
       {/* Actions */}
       <div className="flex items-center gap-1">
@@ -129,7 +150,7 @@ export function AppHeader({
               ) : null}
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => router.push("/settings")}>
               <Settings className="size-4" /> Settings
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -142,6 +163,18 @@ export function AppHeader({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      <Dialog open={showCreate} onOpenChange={setShowCreate}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>New workspace</DialogTitle>
+            <DialogDescription>
+              Create a separate space for a project, committee, or batch.
+            </DialogDescription>
+          </DialogHeader>
+          <CreateWorkspaceForm onCreated={() => setShowCreate(false)} />
+        </DialogContent>
+      </Dialog>
     </header>
   );
 }

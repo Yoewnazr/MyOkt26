@@ -3,17 +3,28 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { randomBytes } from "crypto";
 
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { ACTIVE_WORKSPACE_COOKIE } from "@/lib/data";
-import type { ProjectStatus, TaskPriority, TaskStatus } from "@/lib/types";
+import type {
+  MemberRole,
+  ProjectStatus,
+  TaskPriority,
+  TaskStatus,
+} from "@/lib/types";
 
 export interface ActionResult {
   success: boolean;
   error?: string;
 }
 
+export interface InviteActionResult extends ActionResult {
+  token?: string;
+}
+
 const MANAGE_ROLES = new Set(["owner", "admin", "member"]);
+const ADMIN_ROLES = new Set(["owner", "admin"]);
 
 /**
  * Resolve the user's role in a workspace by querying workspace_members.
@@ -48,6 +59,23 @@ async function assertCanManage(
     return {
       success: false,
       error: "You do not have permission to make changes.",
+    };
+  }
+  return null;
+}
+
+/** Verify the current user can manage members/invites (owner or admin only). */
+async function assertCanAdmin(
+  workspaceId: string
+): Promise<ActionResult | null> {
+  const role = await getRoleInWorkspace(workspaceId);
+  if (!role) {
+    return { success: false, error: "You are not a member of this workspace." };
+  }
+  if (!ADMIN_ROLES.has(role)) {
+    return {
+      success: false,
+      error: "Only owners and admins can manage members.",
     };
   }
   return null;
@@ -376,6 +404,251 @@ export async function createComment(input: {
   await logActivity(input.workspaceId, user.id, "comment.created", "task", input.taskId);
   revalidatePath("/tasks");
   revalidatePath("/projects");
+  return { success: true };
+}
+
+// ---------------------------------------------------------------------------
+// Team management (members + invites)
+// ---------------------------------------------------------------------------
+
+const ASSIGNABLE_ROLES = new Set(["admin", "member", "viewer"]);
+
+export async function updateMemberRole(input: {
+  workspaceId: string;
+  memberId: string;
+  role: MemberRole;
+}): Promise<ActionResult> {
+  const denied = await assertCanAdmin(input.workspaceId);
+  if (denied) return denied;
+
+  if (!ASSIGNABLE_ROLES.has(input.role)) {
+    return {
+      success: false,
+      error: "The owner role cannot be assigned here.",
+    };
+  }
+
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const supabase = await createClient();
+
+  // Never allow demoting or changing the workspace owner.
+  const { data: target } = await supabase
+    .from("workspace_members")
+    .select("role")
+    .eq("id", input.memberId)
+    .eq("workspace_id", input.workspaceId)
+    .maybeSingle();
+
+  if (!target) return { success: false, error: "Member not found." };
+  if (target.role === "owner") {
+    return { success: false, error: "The workspace owner cannot be changed." };
+  }
+
+  const { error } = await supabase
+    .from("workspace_members")
+    .update({ role: input.role })
+    .eq("id", input.memberId)
+    .eq("workspace_id", input.workspaceId);
+
+  if (error) return { success: false, error: error.message };
+
+  await logActivity(
+    input.workspaceId,
+    user.id,
+    "member.role_changed",
+    "member",
+    input.memberId,
+    { role: input.role }
+  );
+  revalidatePath("/team");
+  return { success: true };
+}
+
+export async function removeMember(input: {
+  workspaceId: string;
+  memberId: string;
+}): Promise<ActionResult> {
+  const denied = await assertCanAdmin(input.workspaceId);
+  if (denied) return denied;
+
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const supabase = await createClient();
+
+  const { data: target } = await supabase
+    .from("workspace_members")
+    .select("role, user_id")
+    .eq("id", input.memberId)
+    .eq("workspace_id", input.workspaceId)
+    .maybeSingle();
+
+  if (!target) return { success: false, error: "Member not found." };
+  if (target.role === "owner") {
+    return { success: false, error: "The workspace owner cannot be removed." };
+  }
+
+  const { error } = await supabase
+    .from("workspace_members")
+    .delete()
+    .eq("id", input.memberId)
+    .eq("workspace_id", input.workspaceId);
+
+  if (error) return { success: false, error: error.message };
+
+  await logActivity(
+    input.workspaceId,
+    user.id,
+    "member.removed",
+    "member",
+    input.memberId,
+    { userId: target.user_id }
+  );
+  revalidatePath("/team");
+  return { success: true };
+}
+
+export async function createWorkspaceInvite(input: {
+  workspaceId: string;
+  role: MemberRole;
+}): Promise<InviteActionResult> {
+  const denied = await assertCanAdmin(input.workspaceId);
+  if (denied) return denied;
+
+  if (input.role !== "member" && input.role !== "viewer") {
+    return { success: false, error: "Invites can only grant member or viewer." };
+  }
+
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  // 32-hex-char (128-bit) token, URL-safe for shareable links.
+  const token = randomBytes(16).toString("hex");
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("workspace_invites").insert({
+    workspace_id: input.workspaceId,
+    role: input.role,
+    created_by: user.id,
+    token,
+  });
+
+  if (error) return { success: false, error: error.message };
+
+  await logActivity(
+    input.workspaceId,
+    user.id,
+    "invite.created",
+    "invite",
+    null,
+    { role: input.role }
+  );
+  revalidatePath("/team");
+  return { success: true, token };
+}
+
+export async function revokeWorkspaceInvite(input: {
+  workspaceId: string;
+  inviteId: string;
+}): Promise<ActionResult> {
+  const denied = await assertCanAdmin(input.workspaceId);
+  if (denied) return denied;
+
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("workspace_invites")
+    .delete()
+    .eq("id", input.inviteId)
+    .eq("workspace_id", input.workspaceId);
+
+  if (error) return { success: false, error: error.message };
+
+  await logActivity(
+    input.workspaceId,
+    user.id,
+    "invite.revoked",
+    "invite",
+    input.inviteId
+  );
+  revalidatePath("/team");
+  return { success: true };
+}
+
+/**
+ * Accept an invite: delegates membership creation to the database RPC (which
+ * enforces expiry/use-count/membership rules server-side), then sets the
+ * active workspace cookie so the user lands in their new workspace.
+ */
+export async function acceptWorkspaceInvite(input: {
+  token: string;
+}): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("accept_workspace_invite", {
+    invite_token: input.token,
+  });
+
+  if (error) {
+    return { success: false, error: error.message };
+  }
+
+  // Resolve the workspace id to point the cookie at it.
+  const { data: invite } = await supabase
+    .from("workspace_invites")
+    .select("workspace_id")
+    .eq("token", input.token)
+    .maybeSingle();
+
+  if (invite?.workspace_id) {
+    const cookieStore = await cookies();
+    cookieStore.set(ACTIVE_WORKSPACE_COOKIE, invite.workspace_id, {
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      maxAge: 60 * 60 * 24 * 365,
+    });
+  }
+
+  revalidatePath("/", "layout");
+  return { success: true };
+}
+
+// ---------------------------------------------------------------------------
+// Profile settings
+// ---------------------------------------------------------------------------
+
+export async function updateProfile(input: {
+  displayName: string;
+  matricNo: string;
+  phoneNo: string;
+}): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const displayName = input.displayName.trim();
+  if (!displayName) return { success: false, error: "Display name is required." };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      display_name: displayName,
+      matric_no: input.matricNo.trim() || null,
+      phone_no: input.phoneNo.trim() || null,
+    })
+    .eq("id", user.id);
+
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath("/settings");
+  revalidatePath("/", "layout");
   return { success: true };
 }
 

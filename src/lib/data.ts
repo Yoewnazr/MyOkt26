@@ -10,6 +10,7 @@ import type {
   TaskStatus,
   TaskWithRelations,
   Workspace,
+  WorkspaceInviteWithWorkspace,
   WorkspaceMemberWithProfile,
 } from "@/lib/types";
 
@@ -149,6 +150,78 @@ export async function getWorkspaceMembers(
     role: m.role as MemberRole,
     profile: profileMap.get(m.user_id) ?? null,
   })) as WorkspaceMemberWithProfile[];
+}
+
+/**
+ * Active (non-expired, non-exhausted) invites for a workspace, joined with
+ * the creating profile so the team page can show who issued each invite.
+ */
+export async function getWorkspaceInvites(
+  workspaceId: string
+): Promise<WorkspaceInviteWithWorkspace[]> {
+  const supabase = await createClient();
+
+  const { data: invites, error } = await supabase
+    .from("workspace_invites")
+    .select("*")
+    .eq("workspace_id", workspaceId)
+    .order("created_at", { ascending: false });
+
+  if (error || !invites?.length) return [];
+
+  const creatorIds = Array.from(
+    new Set(
+      (invites as { created_by: string | null }[])
+        .map((i) => i.created_by)
+        .filter((id): id is string => Boolean(id))
+    )
+  );
+  const { data: profiles } = creatorIds.length
+    ? await supabase.from("profiles").select("*").in("id", creatorIds)
+    : { data: null };
+
+  const profileMap = new Map<string, Profile>(
+    ((profiles ?? []) as Profile[]).map((p) => [p.id, p])
+  );
+
+  return (invites as WorkspaceInviteWithWorkspace[]).map((i) => ({
+    ...i,
+    workspace: null,
+    creator: i.created_by ? profileMap.get(i.created_by) ?? null : null,
+    isExpired: new Date(i.expires_at).getTime() <= Date.now(),
+  }));
+}
+
+/**
+ * Look up a single invite by its share token, joined with the target
+ * workspace so the accept page can describe what the user is joining.
+ */
+export async function getInviteByToken(
+  token: string
+): Promise<WorkspaceInviteWithWorkspace | null> {
+  const supabase = await createClient();
+
+  const { data: invite, error } = await supabase
+    .from("workspace_invites")
+    .select("*")
+    .eq("token", token)
+    .maybeSingle();
+
+  if (error || !invite) return null;
+  const row = invite as WorkspaceInviteWithWorkspace;
+
+  const { data: workspace } = await supabase
+    .from("workspaces")
+    .select("*")
+    .eq("id", row.workspace_id)
+    .maybeSingle();
+
+  return {
+    ...row,
+    workspace: (workspace as Workspace | null) ?? null,
+    creator: null,
+    isExpired: new Date(row.expires_at).getTime() <= Date.now(),
+  };
 }
 
 // NOTE: The remaining data access functions are defined below this marker.
