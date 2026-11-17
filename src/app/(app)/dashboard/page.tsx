@@ -1,12 +1,18 @@
 import type { Metadata } from "next";
 
 import { getCurrentUser } from "@/lib/supabase/server";
-import { getDashboardStats, getWorkspacesForUser } from "@/lib/data";
+import {
+  getDashboardData,
+  getWorkspacesForUser,
+  resolveActiveWorkspace,
+} from "@/lib/data";
 import { DashboardView } from "@/components/dashboard/dashboard-view";
 
 export const metadata: Metadata = {
   title: "Dashboard",
 };
+
+export const instant = false;
 
 export default async function DashboardPage() {
   const user = await getCurrentUser();
@@ -16,7 +22,26 @@ export default async function DashboardPage() {
   }
 
   const workspaces = await getWorkspacesForUser(user.id);
-  const stats = await getDashboardStats(workspaces.map((w) => w.id));
+  const active = await resolveActiveWorkspace(user.id);
 
-  return <DashboardView workspaces={workspaces} stats={stats} />;
+  const data = active
+    ? await getDashboardData(active.workspace.id, user.id)
+    : {
+        totalProjects: 0,
+        tasksByStatus: { todo: 0, in_progress: 0, review: 0, done: 0 },
+        overdueTasks: 0,
+        upcomingDeadlines: 0,
+        myTasks: [],
+        upcomingTasks: [],
+        recentActivity: [],
+      };
+
+  return (
+    <DashboardView
+      workspaces={workspaces}
+      activeWorkspaceName={active?.workspace.name ?? null}
+      data={data}
+      hasWorkspace={Boolean(active)}
+    />
+  );
 }

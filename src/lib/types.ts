@@ -7,7 +7,7 @@
  */
 
 export type ProjectStatus = "active" | "archived" | "completed";
-export type TaskStatus = "todo" | "in_progress" | "done";
+export type TaskStatus = "todo" | "in_progress" | "review" | "done";
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
 export type MemberRole = "owner" | "admin" | "member" | "viewer";
 
@@ -63,9 +63,64 @@ export interface Task {
   updated_at: string;
 }
 
-export interface DashboardStats {
-  totalProjects: number;
-  pendingTasks: number;
+export interface TaskComment {
+  id: string;
+  task_id: string;
+  author_id: string;
+  body: string;
+  created_at: string;
+}
+
+export interface ActivityLog {
+  id: string;
+  workspace_id: string;
+  actor_id: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  metadata: unknown;
+  created_at: string;
+}
+
+export interface Notification {
+  id: string;
+  user_id: string;
+  title: string;
+  message: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface WorkspaceMemberWithProfile extends WorkspaceMember {
+  profile: Profile | null;
+}
+
+export interface ProjectWithProgress extends Project {
+  totalTasks: number;
   completedTasks: number;
+  progress: number;
+}
+
+export interface TaskWithRelations extends Task {
+  assignee: Profile | null;
+  creator: Profile | null;
+  projectName: string | null;
+}
+
+export interface TaskCommentWithAuthor extends TaskComment {
+  author: Profile | null;
+}
+
+export interface ActivityLogWithActor extends ActivityLog {
+  actor: Profile | null;
+}
+
+export interface DashboardData {
+  totalProjects: number;
+  tasksByStatus: Record<TaskStatus, number>;
+  overdueTasks: number;
   upcomingDeadlines: number;
+  myTasks: Task[];
+  upcomingTasks: Task[];
+  recentActivity: ActivityLogWithActor[];
 }

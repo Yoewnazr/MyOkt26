@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { AppShell } from "@/components/app-shell/app-shell";
 import { getCurrentUser } from "@/lib/supabase/server";
-import { getProfile } from "@/lib/data";
+import { getProfile, getWorkspacesForUser, resolveActiveWorkspace } from "@/lib/data";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -16,11 +16,16 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await getCurrentUser();
   const profile = user ? await getProfile(user.id) : null;
 
+  const workspaces = user ? await getWorkspacesForUser(user.id) : [];
+  const active = user ? await resolveActiveWorkspace(user.id) : null;
+
   return (
     <AppShell
       displayName={profile?.display_name ?? user?.email ?? "User"}
       avatarUrl={profile?.avatar_url ?? null}
       email={user?.email ?? null}
+      workspaces={workspaces}
+      activeWorkspaceId={active?.workspace.id ?? null}
     >
       {children}
     </AppShell>

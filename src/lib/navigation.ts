@@ -8,6 +8,7 @@ import {
   Bell,
   History,
   BarChart3,
+  ListTodo,
   type LucideIcon,
 } from "lucide-react";
 
@@ -38,6 +39,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "Work",
     items: [
+      { title: "Tasks", href: "/tasks", icon: ListTodo },
       { title: "Projects", href: "/projects", icon: FolderKanban },
       { title: "Calendar", href: "/calendar", icon: CalendarDays },
     ],

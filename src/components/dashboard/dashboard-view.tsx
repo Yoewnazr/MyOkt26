@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
+  AlertCircle,
   Building2,
   CalendarClock,
   CheckCircle2,
@@ -20,7 +22,10 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { CreateWorkspaceForm } from "@/components/dashboard/create-workspace-form";
-import type { DashboardStats, Workspace } from "@/lib/types";
+import { PriorityBadge, StatusBadge } from "@/components/ui/badges";
+import { cn } from "@/lib/utils";
+import { formatDate, humanizeActivity } from "@/lib/task-meta";
+import type { DashboardData, Workspace } from "@/lib/types";
 
 interface StatCardProps {
   title: string;
@@ -48,12 +53,24 @@ function StatCard({ title, value, icon: Icon, hint }: StatCardProps) {
 
 interface DashboardViewProps {
   workspaces: Workspace[];
-  stats: DashboardStats;
+  activeWorkspaceName: string | null;
+  data: DashboardData;
+  hasWorkspace: boolean;
 }
 
-export function DashboardView({ workspaces, stats }: DashboardViewProps) {
+export function DashboardView({
+  workspaces,
+  activeWorkspaceName,
+  data,
+  hasWorkspace,
+}: DashboardViewProps) {
   const [showCreate, setShowCreate] = useState(false);
-  const workspaceName = workspaces[0]?.name ?? null;
+
+  const totalTasks =
+    data.tasksByStatus.todo +
+    data.tasksByStatus.in_progress +
+    data.tasksByStatus.review +
+    data.tasksByStatus.done;
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-6 lg:p-8">
@@ -61,9 +78,9 @@ export function DashboardView({ workspaces, stats }: DashboardViewProps) {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {workspaceName
-              ? `${workspaceName} — overview and personal task summary.`
-              : "Workspace overview and personal task summary."}
+            {activeWorkspaceName
+              ? `${activeWorkspaceName} — overview and task summary.`
+              : "Workspace overview and task summary."}
           </p>
         </div>
         {workspaces.length > 0 ? (
@@ -78,7 +95,7 @@ export function DashboardView({ workspaces, stats }: DashboardViewProps) {
         ) : null}
       </div>
 
-      {workspaces.length === 0 ? (
+      {!hasWorkspace ? (
         <Card>
           <CardHeader>
             <div className="flex items-center gap-3">
@@ -114,28 +131,33 @@ export function DashboardView({ workspaces, stats }: DashboardViewProps) {
             </Card>
           ) : null}
 
+
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               title="Total projects"
-              value={String(stats.totalProjects)}
+              value={String(data.totalProjects)}
               icon={FolderKanban}
-              hint="Projects across your workspace"
+              hint="Projects in this workspace"
             />
             <StatCard
-              title="Pending tasks"
-              value={String(stats.pendingTasks)}
+              title="Open tasks"
+              value={String(
+                data.tasksByStatus.todo +
+                  data.tasksByStatus.in_progress +
+                  data.tasksByStatus.review
+              )}
               icon={Clock}
-              hint="Assigned to you or unassigned"
+              hint="Todo, in progress, and review"
             />
             <StatCard
               title="Completed tasks"
-              value={String(stats.completedTasks)}
+              value={String(data.tasksByStatus.done)}
               icon={CheckCircle2}
-              hint="Finished in the last 30 days"
+              hint={`of ${totalTasks} total tasks`}
             />
             <StatCard
               title="Upcoming deadlines"
-              value={String(stats.upcomingDeadlines)}
+              value={String(data.upcomingDeadlines)}
               icon={CalendarClock}
               hint="Due within the next 7 days"
             />
@@ -144,30 +166,110 @@ export function DashboardView({ workspaces, stats }: DashboardViewProps) {
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle>Recent activity</CardTitle>
+                <CardTitle>Upcoming deadlines</CardTitle>
                 <CardDescription>
-                  Latest actions across your workspace.
+                  Open tasks due within 7 days.
                 </CardDescription>
               </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  Activity will appear here once your workspace is connected.
-                </p>
+              <CardContent className="space-y-3">
+                {data.upcomingTasks.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No upcoming deadlines. Nice and calm.
+                  </p>
+                ) : (
+                  data.upcomingTasks.map((task) => (
+                    <div
+                      key={task.id}
+                      className="flex items-center justify-between gap-2 rounded-md border border-border p-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{task.title}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {formatDate(task.due_at)}
+                        </p>
+                      </div>
+                      <PriorityBadge priority={task.priority} />
+                    </div>
+                  ))
+                )}
+                {data.overdueTasks > 0 ? (
+                  <p className="flex items-center gap-1.5 text-xs text-destructive">
+                    <AlertCircle className="size-3.5" />
+                    {data.overdueTasks} overdue task
+                    {data.overdueTasks === 1 ? "" : "s"}
+                  </p>
+                ) : null}
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader>
                 <CardTitle>My tasks</CardTitle>
-                <CardDescription>Your personal task summary.</CardDescription>
+                <CardDescription>Assigned to you and still open.</CardDescription>
               </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  No tasks yet. Tasks will be synced from your workspace.
-                </p>
+              <CardContent className="space-y-3">
+                {data.myTasks.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    You have no open tasks.{" "}
+                    <Link href="/tasks" className="text-primary hover:underline">
+                      Browse the board
+                    </Link>
+                    .
+                  </p>
+                ) : (
+                  data.myTasks.slice(0, 5).map((task) => (
+                    <div
+                      key={task.id}
+                      className="flex items-center justify-between gap-2 rounded-md border border-border p-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{task.title}</p>
+                        {task.due_at ? (
+                          <p className="text-xs text-muted-foreground">
+                            {formatDate(task.due_at)}
+                          </p>
+                        ) : null}
+                      </div>
+                      <StatusBadge status={task.status} />
+                    </div>
+                  ))
+                )}
               </CardContent>
             </Card>
           </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Recent activity</CardTitle>
+              <CardDescription>Latest actions in this workspace.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {data.recentActivity.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  Activity will appear here once you create projects and tasks.
+                </p>
+              ) : (
+                data.recentActivity.map((log) => (
+                  <div key={log.id} className="flex items-start gap-3">
+                    <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-muted-foreground">
+                      {(log.actor?.display_name ?? "?").charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0 text-sm">
+                      <span className="font-medium">
+                        {log.actor?.display_name ?? "Someone"}
+                      </span>{" "}
+                      <span className={cn("text-muted-foreground")}>
+                        {humanizeActivity(log.action)}
+                      </span>
+                      <p className="text-xs text-muted-foreground/70">
+                        {formatDate(log.created_at)}
+                      </p>
+                    </div>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
         </>
       )}
     </div>

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppHeader } from "@/components/app-shell/header";
 import { Sidebar } from "@/components/app-shell/sidebar";
+import type { Workspace } from "@/lib/types";
 
 /**
  * Authenticated application shell: collapsible sidebar + top header + content.
@@ -16,9 +17,18 @@ interface AppShellProps {
   displayName: string;
   avatarUrl: string | null;
   email: string | null;
+  workspaces?: Workspace[];
+  activeWorkspaceId?: string | null;
 }
 
-export function AppShell({ children, displayName, avatarUrl, email }: AppShellProps) {
+export function AppShell({
+  children,
+  displayName,
+  avatarUrl,
+  email,
+  workspaces = [],
+  activeWorkspaceId = null,
+}: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
 
   return (
@@ -31,7 +41,13 @@ export function AppShell({ children, displayName, avatarUrl, email }: AppShellPr
           />
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
-          <AppHeader displayName={displayName} avatarUrl={avatarUrl} email={email} />
+          <AppHeader
+            displayName={displayName}
+            avatarUrl={avatarUrl}
+            email={email}
+            workspaces={workspaces}
+            activeWorkspaceId={activeWorkspaceId}
+          />
           <main className="flex-1 overflow-y-auto">{children}</main>
         </div>
       </div>
