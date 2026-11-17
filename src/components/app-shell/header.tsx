@@ -28,6 +28,7 @@ import {
   setActiveWorkspace,
 } from "@/lib/actions";
 import { CreateWorkspaceForm } from "@/components/dashboard/create-workspace-form";
+import { MobileNav } from "@/components/app-shell/mobile-nav";
 import { getInitials } from "@/lib/utils";
 import { formatDateTime } from "@/lib/task-meta";
 import type { Notification, Workspace } from "@/lib/types";
@@ -83,60 +84,62 @@ export function AppHeader({
   }
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4 lg:px-6">
-      {/* Workspace switcher */}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="gap-2 text-sm text-muted-foreground hover:text-foreground"
-          >
-            <span className="size-5 rounded bg-primary/20 text-xs font-semibold leading-5 text-primary">
-              {workspaceInitial}
-            </span>
-            <span className="hidden max-w-40 truncate sm:inline">
-              {active?.name ?? "Select workspace"}
-            </span>
-            <ChevronsUpDown className="size-3.5 opacity-60" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-60">
-          <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
-          {workspaces.length === 0 ? (
-            <p className="px-2 py-1.5 text-xs text-muted-foreground">
-              No workspaces yet.
-            </p>
-          ) : (
-            workspaces.map((w) => {
-              const isActive = w.id === activeWorkspaceId;
-              return (
-                <DropdownMenuItem
-                  key={w.id}
-                  className="gap-2"
-                  disabled={isActive}
-                  onSelect={() => handleSwitch(w.id)}
-                >
-                  <span className="flex size-5 items-center justify-center rounded bg-primary/20 text-xs font-semibold text-primary">
-                    {w.name.charAt(0).toUpperCase()}
-                  </span>
-                  <span className="truncate">{w.name}</span>
-                  {isActive ? <Check className="ml-auto size-4" /> : null}
-                </DropdownMenuItem>
-              );
-            })
-          )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            className="gap-2 text-primary focus:text-primary"
-            onSelect={() => setShowCreate(true)}
-          >
-            <Plus className="size-4" /> New workspace
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+    <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-3 sm:px-4 lg:px-6">
+      {/* Mobile nav trigger + workspace switcher */}
+      <div className="flex min-w-0 items-center gap-1">
+        <MobileNav />
 
-      {/* Actions */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-2 text-sm text-muted-foreground hover:text-foreground"
+            >
+              <span className="size-5 shrink-0 rounded bg-primary/20 text-xs font-semibold leading-5 text-primary">
+                {workspaceInitial}
+              </span>
+              <span className="truncate max-w-[140px]">
+                {active?.name ?? "Select workspace"}
+              </span>
+              <ChevronsUpDown className="size-3.5 shrink-0 opacity-60" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-60">
+            <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
+            {workspaces.length === 0 ? (
+              <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                No workspaces yet.
+              </p>
+            ) : (
+              workspaces.map((w) => {
+                const isActive = w.id === activeWorkspaceId;
+                return (
+                  <DropdownMenuItem
+                    key={w.id}
+                    className="gap-2"
+                    disabled={isActive}
+                    onSelect={() => handleSwitch(w.id)}
+                  >
+                    <span className="flex size-5 items-center justify-center rounded bg-primary/20 text-xs font-semibold text-primary">
+                      {w.name.charAt(0).toUpperCase()}
+                    </span>
+                    <span className="truncate">{w.name}</span>
+                    {isActive ? <Check className="ml-auto size-4" /> : null}
+                  </DropdownMenuItem>
+                );
+              })
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="gap-2 text-primary focus:text-primary"
+              onSelect={() => setShowCreate(true)}
+            >
+              <Plus className="size-4" /> New workspace
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
       <div className="flex items-center gap-1">
         {/* Notifications bell */}
         <DropdownMenu>
