@@ -6,6 +6,7 @@ import { PanelLeft } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { NAV_SECTIONS } from "@/lib/navigation";
+import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -35,9 +36,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
           collapsed && "justify-center px-0"
         )}
       >
-        <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary font-semibold text-primary-foreground">
-          M
-        </div>
+        <BrandLogo className="size-7 shrink-0" />
         {!collapsed && (
           <span className="truncate text-sm font-semibold tracking-tight">
             MyOkt26

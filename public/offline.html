@@ -42,11 +42,11 @@
         align-items: center;
         justify-content: center;
         border-radius: 10px;
-        background: var(--primary);
+        background: linear-gradient(135deg, #4A8BFF, #2563EB);
         color: #fff;
-        font-size: 22px;
-        font-weight: 700;
+        overflow: hidden;
       }
+      .logo svg { width: 100%; height: 100%; display: block; }
       h1 { font-size: 20px; margin: 0 0 8px; font-weight: 600; letter-spacing: -0.01em; }
       p { margin: 0 0 20px; color: var(--muted); font-size: 14px; line-height: 1.5; }
       button {
@@ -65,7 +65,14 @@
   </head>
   <body>
     <main class="card">
-      <div class="logo">M</div>
+      <div class="logo">
+        <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="MyOkt26" role="img">
+          <g stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 31 V15 L24 26 L34 15 V31" stroke-width="4.4"/>
+            <path d="M11.5 36.5 H16 L18 31.5 L21 41.5 L24 31.5 L26 36.5 H36.5" stroke-width="2.6"/>
+          </g>
+        </svg>
+      </div>
       <h1>You&apos;re offline</h1>
       <p>
         MyOkt26 needs an internet connection to load your workspace. Check your

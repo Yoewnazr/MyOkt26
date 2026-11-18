@@ -7,6 +7,7 @@ import { Menu, Settings } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { NAV_SECTIONS } from "@/lib/navigation";
+import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -52,9 +53,7 @@ export function MobileNav() {
       <SheetContent side="left" className="flex w-72 flex-col gap-0 p-0">
         {/* Brand */}
         <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
-          <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary font-semibold text-primary-foreground">
-            M
-          </div>
+          <BrandLogo className="size-7 shrink-0" />
           <SheetTitle className="truncate text-sm font-semibold tracking-tight">
             MyOkt26
           </SheetTitle>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Loader2, Mail } from "lucide-react";
 
 import { createClient } from "@/lib/supabase/client";
+import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -65,9 +66,7 @@ export function ForgotPasswordForm() {
     <div className="flex min-h-dvh flex-col items-center justify-center px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <div className="flex size-11 items-center justify-center rounded-lg bg-primary text-lg font-semibold text-primary-foreground">
-            M
-          </div>
+          <BrandLogo className="size-11" />
           <div>
             <h1 className="text-xl font-semibold tracking-tight">
               Reset your password
