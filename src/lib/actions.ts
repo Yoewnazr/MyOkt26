@@ -26,6 +26,14 @@ export interface InviteActionResult extends ActionResult {
   token?: string;
 }
 
+export interface DuplicateTaskResult extends ActionResult {
+  taskId?: string;
+}
+
+export interface DuplicateProjectResult extends ActionResult {
+  projectId?: string;
+}
+
 const MANAGE_ROLES = new Set(["owner", "admin", "member"]);
 const ADMIN_ROLES = new Set(["owner", "admin"]);
 
@@ -207,6 +215,152 @@ export async function updateProjectStatus(input: {
   revalidatePath(`/projects/${input.projectId}`);
   revalidatePath("/dashboard");
   return { success: true };
+}
+
+export async function duplicateProject(input: {
+  workspaceId: string;
+  projectId: string;
+}): Promise<DuplicateProjectResult> {
+  const denied = await assertCanManage(input.workspaceId);
+  if (denied) return denied;
+
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const supabase = await createClient();
+  const { data: sourceProject, error: fetchError } = await supabase
+    .from("projects")
+    .select("id, name, description")
+    .eq("id", input.projectId)
+    .eq("workspace_id", input.workspaceId)
+    .maybeSingle();
+
+  if (fetchError) return { success: false, error: fetchError.message };
+  if (!sourceProject) return { success: false, error: "Project not found." };
+
+  const clonedName = `${sourceProject.name} (Copy)`;
+  const { data: newProject, error: insertProjectError } = await supabase
+    .from("projects")
+    .insert({
+      workspace_id: input.workspaceId,
+      name: clonedName,
+      description: sourceProject.description,
+      status: "active",
+      created_by: user.id,
+    })
+    .select("id")
+    .single();
+
+  if (insertProjectError || !newProject) {
+    return {
+      success: false,
+      error: insertProjectError?.message ?? "Failed to duplicate project.",
+    };
+  }
+
+  const { data: sourceTasks, error: tasksFetchError } = await supabase
+    .from("tasks")
+    .select("id, title, description, priority, assignee_id, due_at")
+    .eq("workspace_id", input.workspaceId)
+    .eq("project_id", sourceProject.id)
+    .order("created_at", { ascending: true });
+
+  if (tasksFetchError) {
+    return { success: false, error: tasksFetchError.message };
+  }
+
+  if (sourceTasks && sourceTasks.length > 0) {
+    const { data: insertedTasks, error: tasksInsertError } = await supabase
+      .from("tasks")
+      .insert(
+        sourceTasks.map((t) => ({
+          workspace_id: input.workspaceId,
+          project_id: newProject.id,
+          title: t.title,
+          description: t.description,
+          status: "todo" as const,
+          priority: t.priority,
+          assignee_id: t.assignee_id,
+          due_at: t.due_at,
+          created_by: user.id,
+        }))
+      )
+      .select("id");
+
+    if (tasksInsertError || !insertedTasks) {
+      return {
+        success: false,
+        error: tasksInsertError?.message ?? "Failed to copy project tasks.",
+      };
+    }
+
+    const taskIdMap = new Map<string, string>();
+    sourceTasks.forEach((sourceTask, idx) => {
+      const clonedTask = insertedTasks[idx];
+      if (clonedTask) {
+        taskIdMap.set(sourceTask.id, clonedTask.id);
+      }
+    });
+
+    const sourceTaskIds = sourceTasks.map((t) => t.id);
+    const { data: sourceChecklists, error: checklistsFetchError } = await supabase
+      .from("task_checklists")
+      .select("task_id, title, position")
+      .in("task_id", sourceTaskIds)
+      .order("position", { ascending: true })
+      .order("created_at", { ascending: true });
+
+    if (checklistsFetchError) {
+      return { success: false, error: checklistsFetchError.message };
+    }
+
+    if (sourceChecklists && sourceChecklists.length > 0) {
+      const clonedChecklists = sourceChecklists
+        .map((item) => {
+          const targetTaskId = taskIdMap.get(item.task_id as string);
+          if (!targetTaskId) return null;
+          return {
+            task_id: targetTaskId,
+            title: item.title,
+            is_completed: false,
+            position: item.position,
+            created_by: user.id,
+          };
+        })
+        .filter((row): row is NonNullable<typeof row> => row !== null);
+
+      if (clonedChecklists.length > 0) {
+        const { error: checklistsInsertError } = await supabase
+          .from("task_checklists")
+          .insert(clonedChecklists);
+
+        if (checklistsInsertError) {
+          return { success: false, error: checklistsInsertError.message };
+        }
+      }
+    }
+  }
+
+  await logActivity(
+    input.workspaceId,
+    user.id,
+    "project.duplicated",
+    "project",
+    newProject.id,
+    {
+      name: clonedName,
+      sourceProjectId: sourceProject.id,
+      copiedTaskCount: sourceTasks?.length ?? 0,
+    }
+  );
+
+  revalidatePath("/projects");
+  revalidatePath("/tasks");
+  revalidatePath("/dashboard");
+  revalidatePath("/calendar");
+  revalidatePath("/activity");
+  revalidatePath("/analytics");
+  return { success: true, projectId: newProject.id };
 }
 // ---------------------------------------------------------------------------
 // Tasks
@@ -429,6 +583,105 @@ export async function updateTaskPriority(input: {
   revalidatePath("/projects");
   revalidatePath("/dashboard");
   return { success: true };
+}
+
+export async function duplicateTask(input: {
+  workspaceId: string;
+  taskId: string;
+}): Promise<DuplicateTaskResult> {
+  const denied = await assertCanManage(input.workspaceId);
+  if (denied) return denied;
+
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Not authenticated." };
+
+  const supabase = await createClient();
+  const { data: sourceTask, error: fetchError } = await supabase
+    .from("tasks")
+    .select("id, project_id, title, description, priority, assignee_id, due_at")
+    .eq("id", input.taskId)
+    .eq("workspace_id", input.workspaceId)
+    .maybeSingle();
+
+  if (fetchError) return { success: false, error: fetchError.message };
+  if (!sourceTask) return { success: false, error: "Task not found." };
+
+  const clonedTitle = `${sourceTask.title} (Copy)`;
+  const { data: newTask, error: insertError } = await supabase
+    .from("tasks")
+    .insert({
+      workspace_id: input.workspaceId,
+      project_id: sourceTask.project_id,
+      title: clonedTitle,
+      description: sourceTask.description,
+      status: "todo",
+      priority: sourceTask.priority,
+      assignee_id: sourceTask.assignee_id,
+      due_at: sourceTask.due_at,
+      created_by: user.id,
+    })
+    .select("id")
+    .single();
+
+  if (insertError || !newTask) {
+    return {
+      success: false,
+      error: insertError?.message ?? "Failed to duplicate task.",
+    };
+  }
+
+  const { data: checklistRows, error: checklistFetchError } = await supabase
+    .from("task_checklists")
+    .select("title, position")
+    .eq("task_id", sourceTask.id)
+    .order("position", { ascending: true })
+    .order("created_at", { ascending: true });
+
+  if (checklistFetchError) {
+    return { success: false, error: checklistFetchError.message };
+  }
+
+  if (checklistRows && checklistRows.length > 0) {
+    const { error: checklistInsertError } = await supabase
+      .from("task_checklists")
+      .insert(
+        checklistRows.map((item) => ({
+          task_id: newTask.id,
+          title: item.title,
+          is_completed: false,
+          position: item.position,
+          created_by: user.id,
+        }))
+      );
+
+    if (checklistInsertError) {
+      return { success: false, error: checklistInsertError.message };
+    }
+  }
+
+  await logActivity(
+    input.workspaceId,
+    user.id,
+    "task.duplicated",
+    "task",
+    newTask.id,
+    {
+      title: clonedTitle,
+      sourceTaskId: sourceTask.id,
+    }
+  );
+
+  revalidatePath("/tasks");
+  revalidatePath("/projects");
+  revalidatePath("/dashboard");
+  revalidatePath("/calendar");
+  revalidatePath("/activity");
+  revalidatePath("/analytics");
+  if (sourceTask.project_id) {
+    revalidatePath(`/projects/${sourceTask.project_id}`);
+  }
+
+  return { success: true, taskId: newTask.id };
 }
 
 

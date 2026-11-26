@@ -33,6 +33,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <AppShell
+      currentUserId={user?.id ?? null}
       displayName={profile?.display_name ?? user?.email ?? "User"}
       avatarUrl={profile?.avatar_url ?? null}
       email={user?.email ?? null}

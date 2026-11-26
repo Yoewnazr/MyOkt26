@@ -10,6 +10,7 @@ import {
   resolveActiveWorkspace,
 } from "@/lib/data";
 import { TaskBoard } from "@/components/tasks/task-board";
+import { RealtimeLiveBadge } from "@/components/app-shell/realtime-status";
 import { EmptyState } from "@/components/ui/badges";
 
 export const metadata: Metadata = { title: "Tasks" };
@@ -45,7 +46,10 @@ export default async function TasksPage() {
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-6 lg:p-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Tasks</h1>
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-2xl font-semibold tracking-tight">Tasks</h1>
+          <RealtimeLiveBadge />
+        </div>
         <p className="mt-1 text-sm text-muted-foreground">
           Track and organise work in {active.workspace.name}.
         </p>
@@ -53,6 +57,7 @@ export default async function TasksPage() {
 
       <TaskBoard
         workspaceId={active.workspace.id}
+        currentUserId={user.id}
         tasks={tasks}
         projects={projects}
         members={active.members}

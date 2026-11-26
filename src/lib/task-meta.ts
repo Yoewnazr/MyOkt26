@@ -84,8 +84,10 @@ export function fromDateTimeLocal(value: string | null | undefined): string | nu
 export function humanizeActivity(action: string): string {
   const labels: Record<string, string> = {
     "project.created": "created a project",
+    "project.duplicated": "duplicated a project",
     "project.status_changed": "updated a project status",
     "task.created": "created a task",
+    "task.duplicated": "duplicated a task",
     "task.updated": "updated a task",
     "task.status_changed": "moved a task",
     "task.deleted": "deleted a task",

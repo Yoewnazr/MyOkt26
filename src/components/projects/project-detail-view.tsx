@@ -1,10 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, FolderKanban } from "lucide-react";
+import { ArrowLeft, Copy, FolderKanban, LoaderCircle } from "lucide-react";
 
-import { updateProjectStatus } from "@/lib/actions";
+import { duplicateProject, updateProjectStatus } from "@/lib/actions";
 import { TaskBoard } from "@/components/tasks/task-board";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -32,6 +33,7 @@ const STATUS_BADGE_CLASSES: Record<string, string> = {
 
 interface ProjectDetailViewProps {
   workspaceId: string;
+  currentUserId?: string;
   project: ProjectWithProgress;
   tasks: TaskWithRelations[];
   projects: Project[];
@@ -43,6 +45,7 @@ interface ProjectDetailViewProps {
 
 export function ProjectDetailView({
   workspaceId,
+  currentUserId,
   project,
   tasks,
   projects,
@@ -52,6 +55,7 @@ export function ProjectDetailView({
   initialChecklists,
 }: ProjectDetailViewProps) {
   const router = useRouter();
+  const [duplicating, setDuplicating] = useState(false);
 
   async function changeStatus(status: ProjectStatus) {
     await updateProjectStatus({
@@ -60,6 +64,20 @@ export function ProjectDetailView({
       status,
     });
     router.refresh();
+  }
+
+  async function handleDuplicate() {
+    if (!canManage) return;
+    setDuplicating(true);
+    const result = await duplicateProject({
+      workspaceId,
+      projectId: project.id,
+    });
+    setDuplicating(false);
+    if (result.success && result.projectId) {
+      router.push(`/projects/${result.projectId}`);
+      router.refresh();
+    }
   }
 
   return (
@@ -98,22 +116,40 @@ export function ProjectDetailView({
         </div>
 
         {canManage ? (
-          <Select
-            className="w-40"
-            value={project.status}
-            onChange={(e) => void changeStatus(e.target.value as ProjectStatus)}
-          >
-            {PROJECT_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {PROJECT_STATUS_LABELS[s]}
-              </option>
-            ))}
-          </Select>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              disabled={duplicating}
+              onClick={() => void handleDuplicate()}
+            >
+              {duplicating ? (
+                <LoaderCircle className="size-3.5 animate-spin" />
+              ) : (
+                <Copy className="size-3.5" />
+              )}
+              Duplicate project
+            </Button>
+            <Select
+              className="w-40"
+              value={project.status}
+              onChange={(e) => void changeStatus(e.target.value as ProjectStatus)}
+            >
+              {PROJECT_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {PROJECT_STATUS_LABELS[s]}
+                </option>
+              ))}
+            </Select>
+          </div>
         ) : null}
       </div>
 
       <TaskBoard
         workspaceId={workspaceId}
+        currentUserId={currentUserId}
+        defaultProjectId={project.id}
         tasks={tasks}
         projects={projects}
         members={members}

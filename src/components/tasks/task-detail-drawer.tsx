@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Calendar,
   CheckSquare,
+  Copy,
   LoaderCircle,
   Plus,
   Square,
@@ -16,6 +17,7 @@ import {
   createComment,
   deleteChecklistItem,
   deleteTask,
+  duplicateTask,
   toggleChecklistItem,
   updateTaskPriority,
   updateTaskStatus,
@@ -77,8 +79,10 @@ export function TaskDetailDrawer({
   const [comment, setComment] = useState("");
   const [checklistTitle, setChecklistTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   const [addingItem, setAddingItem] = useState(false);
 
   async function handleCommentSubmit(event: FormEvent<HTMLFormElement>) {
@@ -102,6 +106,7 @@ export function TaskDetailDrawer({
 
   async function handleDelete() {
     if (!canManage) return;
+    setActionError(null);
     setDeleting(true);
     const result = await deleteTask({ workspaceId, taskId: task.id });
     setDeleting(false);
@@ -110,7 +115,21 @@ export function TaskDetailDrawer({
       onDeleted?.();
       router.refresh();
     } else {
-      setError(result.error ?? "Failed to delete task.");
+      setActionError(result.error ?? "Failed to delete task.");
+    }
+  }
+
+  async function handleDuplicate() {
+    if (!canManage) return;
+    setActionError(null);
+    setDuplicating(true);
+    const result = await duplicateTask({ workspaceId, taskId: task.id });
+    setDuplicating(false);
+    if (result.success) {
+      onOpenChange(false);
+      router.refresh();
+    } else {
+      setActionError(result.error ?? "Failed to duplicate task.");
     }
   }
 
@@ -272,16 +291,35 @@ export function TaskDetailDrawer({
           ) : null}
 
           {canManage ? (
-            <Button
-              variant="destructive"
-              size="sm"
-              className="gap-2"
-              disabled={deleting}
-              onClick={() => void handleDelete()}
-            >
-              {deleting ? <LoaderCircle className="animate-spin" /> : <Trash2 />}
-              Delete task
-            </Button>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-2"
+                  disabled={duplicating || deleting}
+                  onClick={() => void handleDuplicate()}
+                >
+                  {duplicating ? <LoaderCircle className="animate-spin" /> : <Copy />}
+                  Duplicate task
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="gap-2"
+                  disabled={deleting || duplicating}
+                  onClick={() => void handleDelete()}
+                >
+                  {deleting ? <LoaderCircle className="animate-spin" /> : <Trash2 />}
+                  Delete task
+                </Button>
+              </div>
+              {actionError ? (
+                <p className="text-xs text-destructive" role="alert">
+                  {actionError}
+                </p>
+              ) : null}
+            </div>
           ) : null}
 
           <Separator />

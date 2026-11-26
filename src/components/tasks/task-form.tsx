@@ -32,6 +32,7 @@ interface TaskFormProps {
   members: WorkspaceMemberWithProfile[];
   /** When provided, the form edits this task instead of creating a new one. */
   task?: TaskWithRelations | null;
+  defaultProjectId?: string;
   onDone?: () => void;
 }
 
@@ -40,6 +41,7 @@ export function TaskForm({
   projects,
   members,
   task,
+  defaultProjectId,
   onDone,
 }: TaskFormProps) {
   const router = useRouter();
@@ -47,7 +49,9 @@ export function TaskForm({
 
   const [title, setTitle] = useState(task?.title ?? "");
   const [description, setDescription] = useState(task?.description ?? "");
-  const [projectId, setProjectId] = useState(task?.project_id ?? "");
+  const [projectId, setProjectId] = useState(
+    task?.project_id ?? defaultProjectId ?? ""
+  );
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? "todo");
   const [priority, setPriority] = useState<TaskPriority>(
     task?.priority ?? "medium"

@@ -1,18 +1,30 @@
 "use client";
 
 import { useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
   Calendar,
   CheckSquare,
+  Copy,
+  Eye,
   GripVertical,
   MessageSquare,
+  MoreHorizontal,
+  Trash2,
 } from "lucide-react";
 
-import { updateTaskStatus } from "@/lib/actions";
+import { deleteTask, duplicateTask, updateTaskStatus } from "@/lib/actions";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { PriorityBadge } from "@/components/ui/badges";
 import { cn, getInitials } from "@/lib/utils";
 import { formatDate, isOverdue, TASK_STATUSES } from "@/lib/task-meta";
@@ -33,6 +45,7 @@ export function TaskCard({
   commentCount = 0,
   onOpen,
 }: TaskCardProps) {
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const statusIndex = TASK_STATUSES.indexOf(task.status);
   const overdue = isOverdue(task.due_at);
@@ -48,6 +61,22 @@ export function TaskCard({
     if (!next) return;
     startTransition(() => {
       void updateTaskStatus({ workspaceId, taskId: task.id, status: next as TaskStatus });
+    });
+  }
+
+  function handleDuplicate() {
+    if (!canManage) return;
+    startTransition(async () => {
+      await duplicateTask({ workspaceId, taskId: task.id });
+      router.refresh();
+    });
+  }
+
+  function handleDelete() {
+    if (!canManage) return;
+    startTransition(async () => {
+      await deleteTask({ workspaceId, taskId: task.id });
+      router.refresh();
     });
   }
 
@@ -76,6 +105,42 @@ export function TaskCard({
             </p>
           ) : null}
         </div>
+        {canManage ? (
+          <div onClick={(e) => e.stopPropagation()}>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-6 shrink-0 text-muted-foreground opacity-70 transition-opacity hover:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 data-[state=open]:opacity-100"
+                  aria-label="Task actions"
+                  disabled={pending}
+                >
+                  <MoreHorizontal className="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem onSelect={() => onOpen(task)}>
+                  <Eye />
+                  Open details
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={handleDuplicate} disabled={pending}>
+                  <Copy />
+                  Duplicate task
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive"
+                  onSelect={handleDelete}
+                  disabled={pending}
+                >
+                  <Trash2 />
+                  Delete task
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ) : null}
       </div>
 
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">

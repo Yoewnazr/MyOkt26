@@ -1,9 +1,10 @@
 "use client";
 
 import { useTransition } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, ArrowRight, Copy } from "lucide-react";
 
-import { updateTaskStatus } from "@/lib/actions";
+import { duplicateTask, updateTaskStatus } from "@/lib/actions";
 import { Button } from "@/components/ui/button";
 import { PriorityBadge, StatusBadge } from "@/components/ui/badges";
 import { formatDate, TASK_STATUSES } from "@/lib/task-meta";
@@ -22,7 +23,8 @@ export function TaskList({
   canManage,
   onOpenTask,
 }: TaskListProps) {
-  const [, startTransition] = useTransition();
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
 
   function move(task: TaskWithRelations, direction: -1 | 1) {
     if (!canManage) return;
@@ -35,6 +37,14 @@ export function TaskList({
         taskId: task.id,
         status: next as TaskStatus,
       });
+    });
+  }
+
+  function handleDuplicate(taskId: string) {
+    if (!canManage) return;
+    startTransition(async () => {
+      await duplicateTask({ workspaceId, taskId });
+      router.refresh();
     });
   }
 
@@ -82,12 +92,24 @@ export function TaskList({
                     variant="ghost"
                     size="icon"
                     className="size-7"
+                    disabled={pending}
                     aria-label="Move forward"
                     onClick={() => move(task, 1)}
                   >
                     <ArrowRight className="size-3.5" />
                   </Button>
                 ) : null}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7"
+                  disabled={pending}
+                  aria-label="Duplicate task"
+                  title="Duplicate task"
+                  onClick={() => handleDuplicate(task.id)}
+                >
+                  <Copy className="size-3.5" />
+                </Button>
               </div>
             ) : null}
           </div>

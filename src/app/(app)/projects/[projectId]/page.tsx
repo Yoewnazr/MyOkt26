@@ -60,6 +60,7 @@ export default async function ProjectDetailPage({
   return (
     <ProjectDetailView
       workspaceId={active.workspace.id}
+      currentUserId={user.id}
       project={project}
       tasks={tasks}
       projects={projects}

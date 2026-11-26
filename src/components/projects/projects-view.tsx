@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
-import { FolderKanban, Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Copy, FolderKanban, LoaderCircle, Plus } from "lucide-react";
 
+import { duplicateProject } from "@/lib/actions";
 import { CreateProjectForm } from "@/components/projects/create-project-form";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,7 +40,20 @@ export function ProjectsView({
   projects,
   canManage,
 }: ProjectsViewProps) {
+  const router = useRouter();
   const [createOpen, setCreateOpen] = useState(false);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+
+  function handleDuplicate(projectId: string) {
+    if (!canManage) return;
+    setDuplicatingId(projectId);
+    startTransition(async () => {
+      await duplicateProject({ workspaceId, projectId });
+      setDuplicatingId(null);
+      router.refresh();
+    });
+  }
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-6 lg:p-8">
@@ -73,49 +88,75 @@ export function ProjectsView({
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {projects.map((project) => (
-            <Link
-              key={project.id}
-              href={`/projects/${project.id}`}
-              className="group flex flex-col rounded-xl border border-border bg-card p-5 shadow-sm transition-colors hover:border-ring/50"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex size-9 items-center justify-center rounded-md border border-border bg-secondary">
-                  <FolderKanban className="size-4 text-muted-foreground" />
+          {projects.map((project) => {
+            const isDuplicating = duplicatingId === project.id;
+            return (
+              <div
+                key={project.id}
+                className="group relative flex flex-col rounded-xl border border-border bg-card p-5 shadow-sm transition-colors hover:border-ring/50"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex size-9 items-center justify-center rounded-md border border-border bg-secondary">
+                    <FolderKanban className="size-4 text-muted-foreground" />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Badge
+                      className={cn(
+                        "capitalize",
+                        STATUS_BADGE_CLASSES[project.status]
+                      )}
+                    >
+                      {PROJECT_STATUS_LABELS[project.status]}
+                    </Badge>
+                    {canManage ? (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="relative z-10 size-7 text-muted-foreground hover:text-foreground"
+                        aria-label="Duplicate project"
+                        title="Duplicate project"
+                        disabled={isDuplicating}
+                        onClick={() => handleDuplicate(project.id)}
+                      >
+                        {isDuplicating ? (
+                          <LoaderCircle className="size-3.5 animate-spin" />
+                        ) : (
+                          <Copy className="size-3.5" />
+                        )}
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
-                <Badge
-                  className={cn(
-                    "capitalize",
-                    STATUS_BADGE_CLASSES[project.status]
-                  )}
-                >
-                  {PROJECT_STATUS_LABELS[project.status]}
-                </Badge>
-              </div>
 
-              <h2 className="mt-3 truncate text-sm font-semibold tracking-tight">
-                {project.name}
-              </h2>
-              {project.description ? (
-                <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                  {project.description}
-                </p>
-              ) : null}
+                <h2 className="mt-3 truncate text-sm font-semibold tracking-tight">
+                  <Link
+                    href={`/projects/${project.id}`}
+                    className="after:absolute after:inset-0 focus:outline-none"
+                  >
+                    {project.name}
+                  </Link>
+                </h2>
+                {project.description ? (
+                  <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                    {project.description}
+                  </p>
+                ) : null}
 
-              <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
-                <span>
-                  {project.completedTasks}/{project.totalTasks} tasks
-                </span>
-                <span>{project.progress}%</span>
+                <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
+                  <span>
+                    {project.completedTasks}/{project.totalTasks} tasks
+                  </span>
+                  <span>{project.progress}%</span>
+                </div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-secondary">
+                  <div
+                    className="h-full rounded-full bg-primary transition-all"
+                    style={{ width: `${project.progress}%` }}
+                  />
+                </div>
               </div>
-              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-secondary">
-                <div
-                  className="h-full rounded-full bg-primary transition-all"
-                  style={{ width: `${project.progress}%` }}
-                />
-              </div>
-            </Link>
-          ))}
+            );
+          })}
         </div>
       )}
 
